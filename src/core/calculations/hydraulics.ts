@@ -3,16 +3,17 @@ import { PipeHydraulicsInput, PipeHydraulicsResult } from '../types';
 export function calcHydraulics(input: PipeHydraulicsInput): PipeHydraulicsResult {
   const {
     heatLoadWatts,
-    tempSupplyC = 80,
-    tempReturnC = 60,
-    pipeLengthM = 20,
-    pipeMaterial = 'steel',
+    tempSupplyC,
+    tempReturnC,
+    pipeLengthM,
+    pipeMaterial,
     innerDiameterMm,
-    targetLossPaPerM = 120,
+    targetVelocityMs = 0.5,
+    targetLossPaPerM = 100,
     kmsTotal = 15
   } = input;
 
-  const deltaT = tempSupplyC - tempReturnC;
+  const deltaT = Math.max(1, tempSupplyC - tempReturnC);
   const cWater = 4.187; // кДж/(кг·°C)
   const waterDensityKgM3 = 975; // при средней температуре 70°C
 
@@ -23,88 +24,105 @@ export function calcHydraulics(input: PipeHydraulicsInput): PipeHydraulicsResult
   const volumeFlowM3s = volumeFlowM3h / 3600;
 
   // Эквивалентная шероховатость труб:
-  const roughnessMap = {
-    steel: 0.1, // сталь водогазопроводная
-    copper: 0.005,
-    pex: 0.007,
-    ppr: 0.01
+  const roughnessMm: Record<string, number> = {
+    steel: 0.1,
+    ppr: 0.01,
+    copper: 0.002,
+    pex: 0.007
   };
-  const kRoughnessMm = roughnessMap[pipeMaterial] || 0.05;
+  const k = roughnessMm[pipeMaterial] || 0.01;
 
-  let dMm = innerDiameterMm;
-  if (!dMm) {
-    // Подбор диаметра по оптимальной скорости (0.3..0.7 м/с)
-    const targetVel = 0.5; // м/с
-    const idealArea = volumeFlowM3s / targetVel;
-    const idealDMm = Math.sqrt((4 * idealArea) / Math.PI) * 1000;
+  // Стандартные внутренние диаметры труб отопления (мм)
+  const standardDiametersMm = [10, 12, 15, 20, 25, 32, 40, 50, 65, 80, 100];
 
-    // Стандартные внутренние диаметры труб (Ду 15..100)
-    const standardDN = [12, 15, 20, 25, 32, 40, 50, 65, 80, 100];
-    dMm = standardDN.reduce((prev, curr) =>
+  let selectedDiameterMm = innerDiameterMm;
+  if (!selectedDiameterMm) {
+    // Подбор диаметра по целевой скорости v ~ 0.4 - 0.7 м/с
+    // d = sqrt(4 * V / (pi * v))
+    const idealDMm = Math.sqrt((4 * volumeFlowM3s) / (Math.PI * targetVelocityMs)) * 1000;
+    selectedDiameterMm = standardDiametersMm.reduce((prev, curr) =>
       Math.abs(curr - idealDMm) < Math.abs(prev - idealDMm) ? curr : prev
     );
   }
 
-  const areaM2 = (Math.PI * Math.pow(dMm / 1000, 2)) / 4;
+  const dM = selectedDiameterMm / 1000;
+  const areaM2 = (Math.PI * Math.pow(dM, 2)) / 4;
   const actualVelocityMs = Number((volumeFlowM3s / areaM2).toFixed(2));
 
-  // Число Рейнольдса для воды (nu ~ 0.413e-6 м²/с при 70°C):
-  const nuWater = 0.413e-6;
-  const dM = dMm / 1000;
+  // Число Рейнольдса для воды при 70°C (вязкость ~ 0.414e-6 м²/с)
+  const nuWater = 0.414e-6;
   const reynolds = Math.round((actualVelocityMs * dM) / nuWater);
 
-  // Коэффициент трения Альтшуля:
-  const kM = kRoughnessMm / 1000;
-  const frictionFactor = Number(
-    (0.11 * Math.pow(68 / Math.max(reynolds, 1000) + kM / dM, 0.25)).toFixed(4)
-  );
+  // Коэффициент трения λ по формуле Альтшуля:
+  const lambda = Number((0.11 * Math.pow(68 / Math.max(reynolds, 1000) + (k / 1000) / dM, 0.25)).toFixed(4));
 
-  // Динамическое давление: Pдин = rho * v^2 / 2, Па
-  const dynamicPressurePa = (waterDensityKgM3 * Math.pow(actualVelocityMs, 2)) / 2;
+  // Динамическое давление воды:
+  const dynPressurePa = (waterDensityKgM3 * Math.pow(actualVelocityMs, 2)) / 2;
 
-  // Удельные потери на трение: R = (lambda / d) * Pдин, Па/м
-  const frictionLossPaPerM = Number(((frictionFactor / dM) * dynamicPressurePa).toFixed(1));
-  const pipeFrictionLossPa = Number((frictionLossPaPerM * pipeLengthM).toFixed(1));
+  // Удельные потери на трение R (Па/м):
+  const frictionLossPaPerM = Math.round((lambda / dM) * dynPressurePa);
 
-  // Местные потери давления: Z = kmsTotal * Pдин, Па
-  const localLossPa = Number((kmsTotal * dynamicPressurePa).toFixed(1));
+  // Линейные потери по длине:
+  const linearLossPa = Math.round(frictionLossPaPerM * pipeLengthM);
+  const linearLossKPa = Number((linearLossPa / 1000).toFixed(2));
 
-  // Полное сопротивление участка: dP = dP_тр + Z, кПа
-  const totalPressureDropKPa = Number(((pipeFrictionLossPa + localLossPa) / 1000).toFixed(2));
+  // Местные сопротивления (арматура, повороты, радиаторы):
+  const localLossPa = Math.round(kmsTotal * dynPressurePa);
+  const localLossKPa = Number((localLossPa / 1000).toFixed(2));
+
+  // Суммарные потери:
+  const totalPressureDropPa = linearLossPa + localLossPa;
+  const totalPressureDropKPa = Number((totalPressureDropPa / 1000).toFixed(2));
+
+  // Требуемый напор циркуляционного насоса: H = dP / (rho * g) ~ dP (кПа) * 0.102 (м вод. ст.)
+  const pumpHeadMeters = Number((totalPressureDropKPa * 0.102).toFixed(2));
+
+  const isVelocityOk = actualVelocityMs >= 0.15 && actualVelocityMs <= 0.85;
+
+  const formulas = [
+    {
+      title: 'Массовый расход теплоносителя (G)',
+      formulaStr: 'G = 3.6 · Q / (c · Δt)',
+      substitutionStr: `3.6 · ${heatLoadWatts} / (4.187 · (${tempSupplyC} - ${tempReturnC}))`,
+      resultStr: `${massFlowKgH} кг/ч (${volumeFlowM3h} м³/ч)`,
+      snipRef: 'СП 60.13330.2020 п. 6.4'
+    },
+    {
+      title: 'Фактическая скорость теплоносителя (v)',
+      formulaStr: 'v = G_об / (3600 · F_тр)',
+      substitutionStr: `${volumeFlowM3h} / (3600 · ${areaM2.toFixed(6)})`,
+      resultStr: `${actualVelocityMs} м/с (${isVelocityOk ? 'В норме 0.2–0.8 м/с' : 'Требуется корректировка диаметра'})`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.3'
+    },
+    {
+      title: 'Удельные линейные потери давления на трение (R)',
+      formulaStr: 'R = (λ / d) · (ρ · v² / 2)',
+      substitutionStr: `(${lambda} / ${dM}) · (${waterDensityKgM3} · ${actualVelocityMs}² / 2)`,
+      resultStr: `${frictionLossPaPerM} Па/м`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.4'
+    },
+    {
+      title: 'Суммарные потери давления в контуре (ΔP_общ)',
+      formulaStr: 'ΔP_общ = R · L + ΣZ',
+      substitutionStr: `${linearLossPa} Па + ${localLossPa} Па`,
+      resultStr: `${totalPressureDropKPa} кПа (Требуемый напор насоса: ${pumpHeadMeters} м вод. ст.)`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.5'
+    }
+  ];
 
   return {
     massFlowKgH,
     volumeFlowM3h,
-    recommendedDiameterMm: dMm,
+    recommendedDiameterMm: selectedDiameterMm,
     actualVelocityMs,
+    isVelocityOk,
     reynolds,
     frictionLossPaPerM,
-    pipeFrictionLossPa,
+    linearLossKPa,
     localLossPa,
+    localLossKPa,
     totalPressureDropKPa,
-    waterDensityKgM3,
-    formulas: [
-      {
-        title: 'Массовый расход теплоносителя (G)',
-        formulaStr: 'G = 3.6 · Q / (c · (t_1 - t_2))',
-        substitutionStr: `3.6 · ${heatLoadWatts} / (4.187 · (${tempSupplyC} - ${tempReturnC}))`,
-        resultStr: `${massFlowKgH} кг/ч (${volumeFlowM3h} м³/ч)`,
-        snipRef: 'СП 60.13330.2020 Приложение Д'
-      },
-      {
-        title: 'Скорость теплоносителя в трубе (v)',
-        formulaStr: 'v = 4 · V_сек / (π · d²)',
-        substitutionStr: `4 · ${(volumeFlowM3s * 1000).toFixed(4)}·10⁻³ / (π · ${(dMm / 1000).toFixed(3)}²)`,
-        resultStr: `${actualVelocityMs} м/с (Рекомендуемый диапазон 0.3–0.8 м/с)`,
-        snipRef: 'СП 60.13330.2020 п. 6.3.3'
-      },
-      {
-        title: 'Суммарные гидравлические потери давления (ΔP)',
-        formulaStr: 'ΔP = R · l + Σζ · (ρ · v² / 2)',
-        substitutionStr: `${frictionLossPaPerM} · ${pipeLengthM} + ${kmsTotal} · ${dynamicPressurePa.toFixed(1)}`,
-        resultStr: `${totalPressureDropKPa} кПа (${(totalPressureDropKPa * 1000).toFixed(0)} Па)`,
-        snipRef: 'СП 60.13330.2020 Приложение Д.1'
-      }
-    ]
+    pumpHeadMeters,
+    formulas
   };
 }

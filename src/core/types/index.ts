@@ -1,63 +1,80 @@
-// Типы данных для инженерной платформы CalK_Stroy
+// Единые типы платформы строительных калькуляторов CalK_Stroy
 
-export type SnipCategory = 'ovik' | 'vk' | 'eom' | 'ar_kr' | 'ss' | 'pos';
+export type BuildingCategory = 'residential' | 'public' | 'administrative' | 'industrial';
 
 export interface SnipReference {
   id: string;
-  code: string; // e.g. "СП 60.13330.2020"
+  code: string;
   fullTitle: string;
-  clause: string; // e.g. "п. 7.1.1, Формула (7.1)"
-  excerpt: string; // Текстовая выдержка из СП
-  urlPdf?: string;
+  clause: string;
+  excerpt: string;
 }
 
-export interface CityClimate {
+// 1. Климатология (СП 131.2025)
+export interface CityClimateData {
   id: string;
   name: string;
   region: string;
-  // Параметры Б (для проектирования)
-  tColdB: number; // Tн.хп (обеспеченность 0.92), °C
-  tColdA: number; // Tн.хп (обеспеченность 0.98), °C
-  tWarmB: number; // Tн.тп (обеспеченность 0.95), °C
-  iWarmB: number; // Энтальпия наружного воздуха летом, кДж/кг
-  vWindWinter: number; // Максимальная из средних скоростей ветра зимой, м/с
-  vWindSummer: number; // Скорость ветра летом, м/с
-  tHeatingPeriod: number; // Средняя температура отопительного периода (t <= 8°C), °C
-  durationHeatingPeriod: number; // Продолжительность отопительного периода, сут
-  gsop?: number; // Градусо-сутки отопительного периода
+  tColdB: number;
+  tColdA: number;
+  tWarmB: number;
+  iWarmB: number;
+  vWindWinter: number;
+  vWindSummer: number;
+  durationHeatingPeriod: number;
+  tHeatingPeriod: number;
+}
+export type CityClimate = CityClimateData;
+
+export interface ClimateResult {
+  city: CityClimateData;
+  gsop: number;
+  rReqWall: number;
+  rReqRoof: number;
+  rReqFloor: number;
+  nonWorkingZoneTemp?: number;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
 }
 
+// 2. Теплотехника (СП 50.13330.2024)
 export interface MaterialData {
   id: string;
-  category: string;
   name: string;
-  density: number; // Плотность, кг/м³
-  lambdaA: number; // Теплопроводность для условий эксплуатации А, Вт/(м·°C)
-  lambdaB: number; // Теплопроводность для условий эксплуатации Б, Вт/(м·°C)
-  mu: number; // Коэффициент паропроницаемости, мг/(м·ч·Па)
-  heatCapacity: number; // Удельная теплоемкость, кДж/(кг·°C)
+  category?: 'brick' | 'concrete' | 'insulation' | 'plaster' | 'wood' | 'finish' | string;
+  group?: 'brick' | 'concrete' | 'insulation' | 'plaster' | 'wood' | 'finish' | string;
+  density: number;
+  lambdaA: number;
+  lambdaB: number;
+  mu: number;
+  heatCapacity?: number;
 }
 
 export interface MaterialLayer {
   id: string;
   materialId: string;
   name: string;
-  thicknessMm: number; // Толщина слоя, мм
-  lambda: number; // Выбранная теплопроводность, Вт/(м·°C)
+  thicknessMm: number;
+  lambda: number;
   density: number;
   mu: number;
 }
 
 export interface WallThermalResult {
-  rLayers: number; // Суммарное термическое сопротивление слоев, (м²·°C)/Вт
-  r0: number; // Приведенное сопротивление теплопередаче, (м²·°C)/Вт
-  rReq: number; // Требуемое сопротивление теплопередаче по ГСОП, (м²·°C)/Вт
+  r0: number;
+  rLayers?: number;
+  rReq: number;
   isPassed: boolean;
-  deltaT: number; // Расчетный перепад температур внутр. воздух - внутр. поверхность, °C
-  deltaTNorm: number; // Нормируемый перепад по СП 50, °C
+  deltaT: number;
+  deltaTNorm: number;
   isDeltaTPassed: boolean;
-  tIntSurface: number; // Температура внутренней поверхности, °C
-  dewPointInt: number; // Точка росы внутреннего воздуха, °C
+  tIntSurface: number;
+  dewPointInt: number;
   isCondensationSurfaceRisk: boolean;
   layerTemperatures: {
     layerIndex: number;
@@ -75,19 +92,21 @@ export interface WallThermalResult {
   }[];
 }
 
+// 3. Аэродинамика воздуховодов (СП 60.13330.2020)
 export interface DuctCalculationInput {
-  airFlowM3h: number; // Расход воздуха, м³/ч
-  targetVelocityMs?: number; // Желаемая скорость, м/с (3..8 м/с)
+  airFlowM3h: number;
+  targetVelocityMs?: number;
   shape: 'round' | 'rectangular';
-  roughnessMm: number; // Шероховатость, мм (0.1 для стали)
-  airTempC: number;
-  lengthM: number;
-  // Для прямоугольного:
+  roughnessMm?: number;
+  airTempC?: number;
+  lengthM?: number;
+  rectRatio?: number;
   rectWidthMm?: number;
   rectHeightMm?: number;
-  rectRatio?: number; // e.g. 1.5, 2.0
-  // КМС:
-  kmsList?: { name: string; zeta: number; count: number }[];
+  diameterMm?: number;
+  widthMm?: number;
+  heightMm?: number;
+  kmsList?: { id: string; name: string; zeta: number; count: number }[];
 }
 
 export interface DuctCalculationResult {
@@ -95,17 +114,17 @@ export interface DuctCalculationResult {
   diameterMm?: number;
   widthMm?: number;
   heightMm?: number;
+  equivalentDiameterMm: number;
   areaM2: number;
   actualVelocityMs: number;
-  equivalentDiameterMm: number;
-  reynolds: number;
+  reynoldsNumber: number;
   frictionFactor: number;
-  frictionLossPaPerM: number; // R, Па/м
-  totalFrictionLossPa: number; // R * L, Па
-  dynamicPressurePa: number; // Pдин = rho * v^2 / 2, Па
+  dynamicPressurePa: number;
+  frictionLossPaPerM: number;
+  totalFrictionLossPa: number;
   kmsTotalZeta: number;
-  localLossPa: number; // Z = zeta * Pдин, Па
-  totalPressureLossPa: number; // dP = R*L + Z, Па
+  localLossPa: number;
+  totalPressureLossPa: number;
   airDensityKgM3: number;
   recommendedStandardSize: string;
   formulas: {
@@ -117,18 +136,19 @@ export interface DuctCalculationResult {
   }[];
 }
 
+// 4. Воздухообмен (СП 60 / СанПиН)
 export interface AirExchangeInput {
   areaM2: number;
   heightM: number;
-  peopleCount: number;
-  sanitaryNormPerPersonM3h: number; // 60, 40, 20
-  airChangeRatePerHour?: number; // Кратность воздухообмена, 1/ч
-  excessHeatWatts?: number; // Явные теплоизбытки, Вт
-  excessMoistureGH?: number; // Влаговыделения, г/ч
-  tSupplyC?: number; // Температура притока, °C
-  tExhaustC?: number; // Температура вытяжки, °C
-  dSupplyGKg?: number; // Влагосодержание притока, г/кг
-  dExhaustGKg?: number; // Влагосодержание вытяжки, г/кг
+  peopleCount?: number;
+  sanitaryNormPerPersonM3h?: number;
+  airChangeRatePerHour?: number;
+  excessHeatWatts?: number;
+  excessMoistureGH?: number;
+  tSupplyC?: number;
+  tExhaustC?: number;
+  dSupplyGKg?: number;
+  dExhaustGKg?: number;
 }
 
 export interface AirExchangeResult {
@@ -148,20 +168,21 @@ export interface AirExchangeResult {
   }[];
 }
 
+// 5. Теплопотери здания (СП 60.13330.2020)
 export interface HeatLossInput {
   areaWallM2: number;
   r0Wall: number;
   areaWindowM2: number;
   r0Window: number;
-  areaRoofM2: number;
-  r0Roof: number;
-  areaFloorM2: number;
-  r0Floor: number;
-  orientation: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+  areaRoofM2?: number;
+  r0Roof?: number;
+  areaFloorM2?: number;
+  r0Floor?: number;
+  orientation: 'N' | 'S' | 'E' | 'W' | 'NE' | 'NW' | 'SE' | 'SW';
   tInt: number;
   tExt: number;
-  buildingHeightM: number;
-  windSpeedMs: number;
+  buildingHeightM?: number;
+  windSpeedMs?: number;
 }
 
 export interface HeatLossResult {
@@ -170,10 +191,12 @@ export interface HeatLossResult {
   qRoofWatts: number;
   qFloorWatts: number;
   qTransmissionTotalWatts: number;
-  orientationFactor: number;
   qInfiltrationWatts: number;
   qTotalWatts: number;
+  qTotalKW: number;
   specificHeatLossWattsPerM2: number;
+  airInfiltrationKgH: number;
+  orientationFactor: number;
   formulas: {
     title: string;
     formulaStr: string;
@@ -183,14 +206,16 @@ export interface HeatLossResult {
   }[];
 }
 
+// 6. Гидравлика (СП 60.13330.2020)
 export interface PipeHydraulicsInput {
-  heatLoadWatts: number; // Тепловая нагрузка, Вт
-  tempSupplyC: number; // 80°C
-  tempReturnC: number; // 60°C
+  heatLoadWatts: number;
+  tempSupplyC: number;
+  tempReturnC: number;
   pipeLengthM: number;
-  pipeMaterial: 'steel' | 'copper' | 'pex' | 'ppr';
+  pipeMaterial: 'steel' | 'copper' | 'ppr' | 'pex';
   innerDiameterMm?: number;
-  targetLossPaPerM?: number; // 100..200 Па/м
+  targetVelocityMs?: number;
+  targetLossPaPerM?: number;
   kmsTotal?: number;
 }
 
@@ -199,12 +224,14 @@ export interface PipeHydraulicsResult {
   volumeFlowM3h: number;
   recommendedDiameterMm: number;
   actualVelocityMs: number;
-  reynolds: number;
+  isVelocityOk: boolean;
+  reynolds?: number;
   frictionLossPaPerM: number;
-  pipeFrictionLossPa: number;
+  linearLossKPa: number;
   localLossPa: number;
+  localLossKPa: number;
   totalPressureDropKPa: number;
-  waterDensityKgM3: number;
+  pumpHeadMeters: number;
   formulas: {
     title: string;
     formulaStr: string;
@@ -214,21 +241,22 @@ export interface PipeHydraulicsResult {
   }[];
 }
 
+// 7. Теплый пол (СП 60.13330.2020)
 export interface UnderfloorInput {
   roomAreaM2: number;
   heatRequirementWatts: number;
-  pipeStepMm: 100 | 150 | 200 | 250 | 300;
-  floorCovering: 'tiles' | 'laminate' | 'parquet' | 'carpet';
-  pipeDiameterMm: 16 | 20;
-  tempSupplyC: number; // e.g. 40°C
-  tempReturnC: number; // e.g. 35°C
-  tAirRoomC: number; // e.g. 20°C
-  isBorderZone: boolean; // Краевая зона (допустимо 31°C) или постоянное пребывание (26..29°C)
+  pipeStepMm: number;
+  floorCovering: string;
+  pipeDiameterMm: number;
+  tempSupplyC: number;
+  tempReturnC: number;
+  tAirRoomC: number;
+  isBorderZone?: boolean;
 }
 
 export interface UnderfloorResult {
-  specificHeatDemandWPerM2: number;
-  actualHeatOutputWPerM2: number;
+  specificHeatDemandWPerM2?: number;
+  specificHeatFluxWattsPerM2: number;
   totalHeatOutputWatts: number;
   surfaceTemperatureC: number;
   maxAllowedSurfaceTempC: number;
@@ -236,8 +264,8 @@ export interface UnderfloorResult {
   totalPipeLengthM: number;
   loopCount: number;
   maxLoopLengthM: number;
-  waterFlowKgH: number;
-  pressureLossKPa: number;
+  flowPerLoopKgH: number;
+  pressureDropPerLoopKPa: number;
   formulas: {
     title: string;
     formulaStr: string;
@@ -247,14 +275,15 @@ export interface UnderfloorResult {
   }[];
 }
 
+// 8. Противодымная защита (СП 7.13130.2013)
 export interface SmokeExhaustInput {
   corridorAreaM2: number;
   corridorLengthM: number;
   doorWidthM: number;
   doorHeightM: number;
-  peopleEvacTimeMin: number;
-  smokeTempC: number;
-  airTempC: number;
+  peopleEvacTimeMin?: number;
+  smokeTempC?: number;
+  airTempC?: number;
 }
 
 export interface SmokeExhaustResult {
@@ -262,8 +291,8 @@ export interface SmokeExhaustResult {
   massFlowKgH: number;
   volumeFlowM3h: number;
   smokeDensityKgM3: number;
-  smokeLayerThicknessM: number;
-  recommendedFanCapacityM3h: number;
+  smokeDamperAreaM2: number;
+  smokeLayerThicknessM?: number;
   formulas: {
     title: string;
     formulaStr: string;
@@ -274,7 +303,7 @@ export interface SmokeExhaustResult {
 }
 
 export interface PressurizationInput {
-  staircaseType: 'H2' | 'elevator_shaft' | 'airlock';
+  staircaseType: 'H2' | 'H3' | 'lift_shaft' | 'elevator_shaft' | 'airlock';
   floorCount: number;
   doorWidthM: number;
   doorHeightM: number;
@@ -285,11 +314,12 @@ export interface PressurizationInput {
 }
 
 export interface PressurizationResult {
-  airFlowM3h: number;
-  overpressurePa: number; // Должно быть 20..150 Па
-  doorOpeningForceN: number; // Не более 150 Н по СП 7
+  airFlowM3h?: number;
+  fanVolumeFlowM3h: number;
+  fanMassFlowKgS: number;
+  deltaPDoorPa: number;
+  doorOpeningForceN: number;
   isDoorForcePassed: boolean;
-  isOverpressurePassed: boolean;
   formulas: {
     title: string;
     formulaStr: string;

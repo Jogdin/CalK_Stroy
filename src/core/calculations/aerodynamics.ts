@@ -9,9 +9,10 @@ export function calcDuctAerodynamics(input: DuctCalculationInput): DuctCalculati
     roughnessMm = 0.1,
     airTempC = 20,
     lengthM = 10,
-    rectWidthMm,
-    rectHeightMm,
     rectRatio = 1.5,
+    diameterMm: inputDiameterMm,
+    widthMm: inputWidthMm,
+    heightMm: inputHeightMm,
     kmsList = []
   } = input;
 
@@ -30,8 +31,8 @@ export function calcDuctAerodynamics(input: DuctCalculationInput): DuctCalculati
   let recommendedStandardSize = '';
 
   if (shape === 'round') {
-    if (input.diameterMm) {
-      diameterMm = input.diameterMm;
+    if (inputDiameterMm) {
+      diameterMm = inputDiameterMm;
     } else {
       // Требуемая площадь F = L / (3600 * v)
       const idealArea = flowM3s / targetVelocityMs;
@@ -42,22 +43,20 @@ export function calcDuctAerodynamics(input: DuctCalculationInput): DuctCalculati
         Math.abs(curr - idealDMm) < Math.abs(prev - idealDMm) ? curr : prev
       );
     }
-    areaM2 = (Math.PI * Math.pow(diameterMm / 1000, 2)) / 4;
+    areaM2 = Number(((Math.PI * Math.pow(diameterMm / 1000, 2)) / 4).toFixed(4));
     equivalentDiameterMm = diameterMm;
-    recommendedStandardSize = `⌀${diameterMm} мм`;
+    recommendedStandardSize = `⌀${diameterMm} мм (СП 60 Табл. К.1)`;
   } else {
     // Прямоугольный воздуховод
-    if (rectWidthMm && rectHeightMm) {
-      widthMm = rectWidthMm;
-      heightMm = rectHeightMm;
+    if (inputWidthMm && inputHeightMm) {
+      widthMm = inputWidthMm;
+      heightMm = inputHeightMm;
     } else {
-      // Подбор по targetVelocity и соотношению сторон rectRatio (b = a / rectRatio)
+      // Подбор по targetVelocity и соотношению сторон rectRatio
       const idealArea = flowM3s / targetVelocityMs;
-      // S = a * b = a^2 / ratio => a = sqrt(S * ratio)
       const idealWidthMm = Math.sqrt(idealArea * rectRatio) * 1000;
       const idealHeightMm = idealWidthMm / rectRatio;
 
-      // Ищем ближайший стандартный прямоугольный размер
       let bestDiff = Infinity;
       let bestSize = STANDARD_RECT_SIZES_MM[0];
 
@@ -72,7 +71,7 @@ export function calcDuctAerodynamics(input: DuctCalculationInput): DuctCalculati
       heightMm = bestSize.height;
     }
 
-    areaM2 = (widthMm / 1000) * (heightMm / 1000);
+    areaM2 = Number(((widthMm / 1000) * (heightMm / 1000)).toFixed(4));
     // Эквивалентный по скорости диаметр: deqv = 2 * a * b / (a + b) (СП 60 п. 7.11.8)
     equivalentDiameterMm = Number(((2 * widthMm * heightMm) / (widthMm + heightMm)).toFixed(1));
     recommendedStandardSize = `${widthMm} × ${heightMm} мм`;
@@ -101,69 +100,83 @@ export function calcDuctAerodynamics(input: DuctCalculationInput): DuctCalculati
   // Общие потери на трение: dP_тр = R * L, Па
   const totalFrictionLossPa = Number((frictionLossPaPerM * lengthM).toFixed(1));
 
-  // Местные сопротивления: Z = sum(zeta_i * count_i) * Pдин, Па
-  let kmsTotalZeta = 0;
-  for (const item of kmsList) {
-    kmsTotalZeta += item.zeta * item.count;
-  }
-  kmsTotalZeta = Number(kmsTotalZeta.toFixed(2));
+  // Местные сопротивления КМС: Z = sum(zeta) * Pдин, Па
+  const kmsTotalZeta = Number(kmsList.reduce((sum, item) => sum + item.zeta * item.count, 0).toFixed(2));
   const localLossPa = Number((kmsTotalZeta * dynamicPressurePa).toFixed(1));
 
-  // Полное падение давления: dP = dP_тр + Z, Па
+  // Полные потери давления в воздуховоде: dP_полн = dP_тр + Z, Па
   const totalPressureLossPa = Number((totalFrictionLossPa + localLossPa).toFixed(1));
+
+  const formulas = [
+    {
+      title: 'Площадь сечения воздуховода (F)',
+      formulaStr: shape === 'round' ? 'F = π · D² / 4' : 'F = A · B',
+      substitutionStr: shape === 'round' ? `π · (${diameterMm}/1000)² / 4` : `(${widthMm}/1000) · (${heightMm}/1000)`,
+      resultStr: `${areaM2} м²`,
+      snipRef: 'СП 60.13330.2020 Приложение К'
+    },
+    {
+      title: 'Фактическая скорость воздуха в сечении (v)',
+      formulaStr: 'v = L / (3600 · F)',
+      substitutionStr: `${airFlowM3h} / (3600 · ${areaM2})`,
+      resultStr: `${actualVelocityMs} м/с`,
+      snipRef: 'СП 60.13330.2020 п. 7.11.8'
+    },
+    {
+      title: 'Коэффициент трения по формуле Альтшуля (λ)',
+      formulaStr: 'λ = 0.11 · (68/Re + k/d_экв)^0.25',
+      substitutionStr: `0.11 · (68/${reynolds} + ${roughnessMm}/${equivalentDiameterMm})^0.25`,
+      resultStr: `${frictionFactor}`,
+      snipRef: 'СП 60.13330.2020 п. И.1'
+    },
+    {
+      title: 'Динамическое давление воздуха (P_дин)',
+      formulaStr: 'P_дин = ρ · v² / 2',
+      substitutionStr: `${airDensityKgM3} · ${actualVelocityMs}² / 2`,
+      resultStr: `${dynamicPressurePa} Па`,
+      snipRef: 'СП 60.13330.2020 п. И.2'
+    },
+    {
+      title: 'Потери давления на трение по длине (ΔP_тр)',
+      formulaStr: 'ΔP_тр = (λ / d_экв) · P_дин · L = R · L',
+      substitutionStr: `${frictionLossPaPerM} Па/м · ${lengthM} м`,
+      resultStr: `${totalFrictionLossPa} Па`,
+      snipRef: 'СП 60.13330.2020 п. И.3'
+    },
+    {
+      title: 'Потери давления в местных сопротивлениях (Z)',
+      formulaStr: 'Z = Σζ · P_дин',
+      substitutionStr: `${kmsTotalZeta} · ${dynamicPressurePa}`,
+      resultStr: `${localLossPa} Па`,
+      snipRef: 'СП 60.13330.2020 п. И.4'
+    },
+    {
+      title: 'Полные потери давления на участке (ΔP_полн)',
+      formulaStr: 'ΔP_полн = ΔP_тр + Z',
+      substitutionStr: `${totalFrictionLossPa} + ${localLossPa}`,
+      resultStr: `${totalPressureLossPa} Па`,
+      snipRef: 'СП 60.13330.2020 п. И.5'
+    }
+  ];
 
   return {
     shape,
     diameterMm,
     widthMm,
     heightMm,
-    areaM2: Number(areaM2.toFixed(4)),
-    actualVelocityMs,
     equivalentDiameterMm,
-    reynolds,
+    areaM2,
+    actualVelocityMs,
+    reynoldsNumber: reynolds,
     frictionFactor,
+    dynamicPressurePa,
     frictionLossPaPerM,
     totalFrictionLossPa,
-    dynamicPressurePa,
     kmsTotalZeta,
     localLossPa,
     totalPressureLossPa,
     airDensityKgM3,
     recommendedStandardSize,
-    formulas: [
-      {
-        title: 'Фактическая скорость воздуха (v)',
-        formulaStr: 'v = L / (3600 · F)',
-        substitutionStr: `${airFlowM3h} / (3600 · ${areaM2.toFixed(4)})`,
-        resultStr: `${actualVelocityMs} м/с ${actualVelocityMs > 6.5 ? '(Внимание: повышенная скорость / шум)' : '(В норме по СП 60)'}`,
-        snipRef: 'СП 60.13330.2020 Приложение Ж'
-      },
-      {
-        title: 'Эквивалентный диаметр (d_экв)',
-        formulaStr: shape === 'round' ? 'd_экв = D' : 'd_экв = 2 · a · b / (a + b)',
-        substitutionStr:
-          shape === 'round'
-            ? `${diameterMm} мм`
-            : `2 · ${widthMm} · ${heightMm} / (${widthMm} + ${heightMm})`,
-        resultStr: `${equivalentDiameterMm} мм`,
-        snipRef: 'СП 60.13330.2020 п. 7.11.8'
-      },
-      {
-        title: 'Коэффициент трения Альтшуля (λ)',
-        formulaStr: 'λ = 0.11 · (68/Re + k/d_экв)^0.25',
-        substitutionStr: `0.11 · (68/${reynolds} + ${(roughnessMm / 1000).toFixed(4)}/${(
-          equivalentDiameterMm / 1000
-        ).toFixed(3)})^0.25`,
-        resultStr: `${frictionFactor}`,
-        snipRef: 'СП 60.13330.2020 Приложение И.1'
-      },
-      {
-        title: 'Суммарные потери давления (ΔP)',
-        formulaStr: 'ΔP = R · l + Σζ · P_дин',
-        substitutionStr: `${frictionLossPaPerM} · ${lengthM} + ${kmsTotalZeta} · ${dynamicPressurePa}`,
-        resultStr: `${totalPressureLossPa} Па (Трение: ${totalFrictionLossPa} Па, КМС: ${localLossPa} Па)`,
-        snipRef: 'СП 60.13330.2020 Формула (И.3)'
-      }
-    ]
+    formulas
   };
 }

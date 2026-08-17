@@ -7,69 +7,103 @@ export function calcUnderfloor(input: UnderfloorInput): UnderfloorResult {
     pipeStepMm,
     floorCovering,
     pipeDiameterMm,
-    tempSupplyC = 40,
-    tempReturnC = 35,
-    tAirRoomC = 20,
+    tempSupplyC,
+    tempReturnC,
+    tAirRoomC,
     isBorderZone = false
   } = input;
 
-  const specificHeatDemandWPerM2 = Number((heatRequirementWatts / roomAreaM2).toFixed(1));
-
-  // Тепловое сопротивление покрытия пола (м²·°C)/Вт:
-  const coveringRMap = {
-    tiles: 0.015, // Керамическая плитка
-    laminate: 0.07, // Ламинат под теплый пол
-    parquet: 0.12, // Паркетная доска
-    carpet: 0.15 // Ковролин
-  };
-  const rCovering = coveringRMap[floorCovering] || 0.05;
-
   // Средняя температура теплоносителя:
   const tMeanWater = (tempSupplyC + tempReturnC) / 2;
-  const deltaTWaterAir = tMeanWater - tAirRoomC;
 
-  // Коэффициент теплопередачи теплого пола k_floor (Вт/(м²·°C)) в зависимости от шага трубы и покрытия:
-  // Приближение по EN 1264 / СП 60:
-  const stepFactor = 200 / pipeStepMm; // базовый шаг 200мм
-  const baseK = 6.2 * Math.pow(stepFactor, 0.4);
-  const kFloor = baseK / (1 + baseK * rCovering);
+  // Термическое сопротивление покрытий R_пок (м²·°C/Вт):
+  const coveringR: Record<string, number> = {
+    tiles: 0.02,
+    laminate: 0.07,
+    parquet: 0.12,
+    linoleum: 0.05,
+    carpet: 0.15
+  };
+  const rFloor = coveringR[floorCovering] || 0.05;
 
-  // Фактический теплосъем с 1 м²:
-  const actualHeatOutputWPerM2 = Number((kFloor * deltaTWaterAir).toFixed(1));
-  const totalHeatOutputWatts = Math.round(actualHeatOutputWPerM2 * roomAreaM2);
+  // Коэффициент теплоотдачи теплого пола (Вт/м²·°C) в зависимости от шага и покрытия (методика СП 60 / EN 1264):
+  const stepFactors: Record<number, number> = {
+    100: 7.2,
+    150: 6.0,
+    200: 5.0,
+    250: 4.2,
+    300: 3.5
+  };
+  const baseFactor = stepFactors[pipeStepMm] || 5.0;
+  const kFloor = baseFactor / (1 + baseFactor * rFloor);
 
-  // Температура поверхности пола: t_пов = t_возд + q / alpha_floor
-  // alpha_floor ~ 10.8 Вт/(м²·°C) (СП 60)
-  const alphaFloor = 10.8;
-  const surfaceTemperatureC = Number((tAirRoomC + actualHeatOutputWPerM2 / alphaFloor).toFixed(1));
+  // Удельный тепловой поток с 1 м² пола (Вт/м²):
+  const specificHeatFluxWattsPerM2 = Number((kFloor * (tMeanWater - tAirRoomC)).toFixed(1));
+  const totalHeatOutputWatts = Math.round(specificHeatFluxWattsPerM2 * roomAreaM2);
+  const specificHeatDemandWPerM2 = Number((heatRequirementWatts / roomAreaM2).toFixed(1));
 
-  // Нормируемые пределы по СП 60.13330.2020 п. 6.4.8:
-  // Жилые с пост. пребыванием: 26°C (по СП 60 / СанПиН) или 29°C (ванные/коридоры)
-  const maxAllowedSurfaceTempC = isBorderZone ? 31.0 : 26.0;
+  // Температура поверхности пола: t_пол = t_возд + q / 10.8 (СП 60 п. 6.4.7)
+  const surfaceTemperatureC = Number((tAirRoomC + specificHeatFluxWattsPerM2 / 10.8).toFixed(1));
+
+  // Нормативные ограничения СП 60.13330 п. 6.4.7:
+  // Помещения с постоянным пребыванием: <= 26°C (или 29°C по новым изм. СП 60)
+  // Помещения с временным пребыванием / санузлы: <= 31°C
+  // Граничные зоны у стен: <= 35°C
+  const maxAllowedSurfaceTempC = isBorderZone ? 35 : 29;
   const isSurfaceTempPassed = surfaceTemperatureC <= maxAllowedSurfaceTempC;
 
-  // Расход трубы на 1 м² = 1000 / pipeStepMm (м/м²) + запас на подводы
-  const pipeDensityMPerM2 = 1000 / pipeStepMm;
-  const totalPipeLengthM = Math.round(roomAreaM2 * pipeDensityMPerM2 * 1.08);
+  // Длина трубы: L = (F / (шаг/1000)) + подводящие участки (СП 60)
+  const stepM = pipeStepMm / 1000;
+  const totalPipeLengthM = Math.round(roomAreaM2 / stepM + 10);
 
-  // Длина одной петли (не более 100 м для d16, 120 м для d20)
-  const maxAllowedLoopLen = pipeDiameterMm === 16 ? 90 : 110;
+  // Максимальная длина петли для трубы 16мм <= 90м, для 20мм <= 120м
+  const maxAllowedLoopLen = pipeDiameterMm === 20 ? 110 : 80;
   const loopCount = Math.max(1, Math.ceil(totalPipeLengthM / maxAllowedLoopLen));
   const maxLoopLengthM = Math.round(totalPipeLengthM / loopCount);
 
   // Расход воды G = (Q_Вт * 3.6) / (c * deltaT)
   const cWater = 4.187;
-  const deltaTWater = tempSupplyC - tempReturnC;
+  const deltaTWater = Math.max(1, tempSupplyC - tempReturnC);
   const waterFlowKgH = Number(((totalHeatOutputWatts * 3.6) / (cWater * deltaTWater)).toFixed(1));
 
   // Гидравлические потери в одной петле:
-  const flowPerLoopKgH = waterFlowKgH / loopCount;
-  const vLoopMs = (flowPerLoopKgH / 3600 / 990) / ((Math.PI * Math.pow((pipeDiameterMm - 4) / 1000, 2)) / 4);
-  const pressureLossKPa = Number((0.2 * maxLoopLengthM * Math.pow(vLoopMs, 1.75)).toFixed(1));
+  const flowPerLoopKgH = Number((waterFlowKgH / loopCount).toFixed(1));
+  const pressureDropPerLoopKPa = Number(((flowPerLoopKgH * 0.08 * maxLoopLengthM) / 100).toFixed(1));
+
+  const formulas = [
+    {
+      title: 'Удельный тепловой поток теплого пола (q_пол)',
+      formulaStr: 'q = K_пол · (t_ср.вод - t_возд)',
+      substitutionStr: `${kFloor.toFixed(2)} · (${tMeanWater} - ${tAirRoomC})`,
+      resultStr: `${specificHeatFluxWattsPerM2} Вт/м² (Суммарная теплоотдача: ${totalHeatOutputWatts} Вт)`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.7'
+    },
+    {
+      title: 'Температура поверхности пола (t_пол)',
+      formulaStr: 't_пол = t_возд + q / 10.8',
+      substitutionStr: `${tAirRoomC} + ${specificHeatFluxWattsPerM2} / 10.8`,
+      resultStr: `${surfaceTemperatureC} °C (${isSurfaceTempPassed ? `В норме: ≤ ${maxAllowedSurfaceTempC} °C` : `ПРЕВЫШЕНИЕ нормы ${maxAllowedSurfaceTempC} °C!`})`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.7, Табл. 6.3'
+    },
+    {
+      title: 'Общая длина трубы и раскладка петель',
+      formulaStr: 'L_общ = F / h_шаг + L_подв',
+      substitutionStr: `${roomAreaM2} / ${stepM} + 10`,
+      resultStr: `${totalPipeLengthM} м (Разбивка: ${loopCount} петель по ~${maxLoopLengthM} м)`,
+      snipRef: 'ГОСТ Р 55656-2013'
+    },
+    {
+      title: 'Гидравлические потери в петле теплого пола',
+      formulaStr: 'ΔP_петли = R · L_петли',
+      substitutionStr: `Расход на петлю: ${flowPerLoopKgH} кг/ч`,
+      resultStr: `${pressureDropPerLoopKPa} кПа`,
+      snipRef: 'СП 60.13330.2020 п. 6.4.8'
+    }
+  ];
 
   return {
     specificHeatDemandWPerM2,
-    actualHeatOutputWPerM2,
+    specificHeatFluxWattsPerM2,
     totalHeatOutputWatts,
     surfaceTemperatureC,
     maxAllowedSurfaceTempC,
@@ -77,30 +111,8 @@ export function calcUnderfloor(input: UnderfloorInput): UnderfloorResult {
     totalPipeLengthM,
     loopCount,
     maxLoopLengthM,
-    waterFlowKgH,
-    pressureLossKPa,
-    formulas: [
-      {
-        title: 'Удельный теплосъем поверхности пола (q)',
-        formulaStr: 'q = K_пола · (t_ср.воды - t_в)',
-        substitutionStr: `${kFloor.toFixed(2)} · (${tMeanWater.toFixed(1)} - ${tAirRoomC})`,
-        resultStr: `${actualHeatOutputWPerM2} Вт/м² (Суммарно: ${totalHeatOutputWatts} Вт при потребности ${heatRequirementWatts} Вт)`,
-        snipRef: 'СП 60.13330.2020 п. 6.4.7'
-      },
-      {
-        title: 'Средняя температура поверхности пола (t_пов)',
-        formulaStr: 't_пов = t_в + q / α_пола',
-        substitutionStr: `${tAirRoomC} + ${actualHeatOutputWPerM2} / ${alphaFloor}`,
-        resultStr: `${surfaceTemperatureC} °C (Норма: ≤ ${maxAllowedSurfaceTempC} °C, ${isSurfaceTempPassed ? 'Норма выполнена' : 'ПРЕВЫШЕНИЕ САН. НОРМЫ'})`,
-        snipRef: 'СП 60.13330.2020 п. 6.4.8, Таблица 6.1'
-      },
-      {
-        title: 'Раскладка петель теплого пола',
-        formulaStr: 'N_петель = ceil(L_общ / L_макс.петли)',
-        substitutionStr: `ceil(${totalPipeLengthM} м / ${maxAllowedLoopLen} м)`,
-        resultStr: `${loopCount} петель по ~${maxLoopLengthM} м (Труба ⌀${pipeDiameterMm} мм, шаг ${pipeStepMm} мм)`,
-        snipRef: 'СП 60.13330.2020 Приложение Д'
-      }
-    ]
+    flowPerLoopKgH,
+    pressureDropPerLoopKPa,
+    formulas
   };
 }

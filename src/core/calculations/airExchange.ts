@@ -4,55 +4,96 @@ export function calcAirExchange(input: AirExchangeInput): AirExchangeResult {
   const {
     areaM2,
     heightM,
-    peopleCount,
+    peopleCount = 1,
     sanitaryNormPerPersonM3h = 60,
-    airChangeRatePerHour,
-    excessHeatWatts,
-    excessMoistureGH,
+    airChangeRatePerHour = 1.0,
+    excessHeatWatts = 0,
+    excessMoistureGH = 0,
     tSupplyC = 18,
     tExhaustC = 24,
     dSupplyGKg = 7.0,
-    dExhaustGKg = 10.5
+    dExhaustGKg = 11.0
   } = input;
 
   const volumeM3 = Number((areaM2 * heightM).toFixed(1));
 
-  // 1. По людям: L1 = N * m (м³/ч)
-  const byPeopleM3h = Math.round(peopleCount * sanitaryNormPerPersonM3h);
+  // 1. По людям (санитарная норма): L = N * m
+  const byPeopleM3h = peopleCount * sanitaryNormPerPersonM3h;
 
-  // 2. По кратности: L2 = V * k (м³/ч)
-  let byRateM3h = 0;
-  if (airChangeRatePerHour && airChangeRatePerHour > 0) {
-    byRateM3h = Math.round(volumeM3 * airChangeRatePerHour);
+  // 2. По кратности воздухообмена: L = V * k
+  const byRateM3h = Math.round(volumeM3 * airChangeRatePerHour);
+
+  // 3. По избыткам явного тепла: L_q = 3.6 * Q_яв / (c * rho * (t_ух - t_пр))
+  // c ~ 1.005 кДж/(кг·°C), rho ~ 1.20 кг/м³ -> c * rho ~ 1.206 кДж/(м³·°C)
+  const deltaT = Math.max(1, tExhaustC - tSupplyC);
+  const byHeatM3h = excessHeatWatts > 0
+    ? Math.round((3.6 * excessHeatWatts) / (1.206 * deltaT))
+    : 0;
+
+  // 4. По избыткам влаги: L_w = W / (rho * (d_ух - d_пр))
+  // W в г/ч, d в г/кг -> L_w = W / (1.20 * (d_ух - d_пр)) (м³/ч)
+  const deltaD = Math.max(0.5, dExhaustGKg - dSupplyGKg);
+  const byMoistureM3h = excessMoistureGH > 0
+    ? Math.round(excessMoistureGH / (1.20 * (deltaD / 1000) * 1000))
+    : 0;
+
+  // Итоговый расчетный расход - максимум из 4 методик
+  const maxFlow = Math.max(byPeopleM3h, byRateM3h, byHeatM3h, byMoistureM3h);
+
+  let dominantReason = 'По санитарной норме на человека';
+  if (maxFlow === byHeatM3h && byHeatM3h > 0) {
+    dominantReason = 'По избыткам явного тепла (ассимиляция тепловыделений)';
+  } else if (maxFlow === byMoistureM3h && byMoistureM3h > 0) {
+    dominantReason = 'По избыткам влаги (ассимиляция влаговыделений)';
+  } else if (maxFlow === byRateM3h) {
+    dominantReason = 'По нормативной кратности воздухообмена';
   }
 
-  // 3. По явным избыткам тепла: L_q = 3.6 * Q_яв / (c * rho * (t_ух - t_пр))
-  // c = 1.005 кДж/(кг·°C), rho = 1.2 кг/м³ -> c * rho ~ 1.206
-  let byHeatM3h = 0;
-  if (excessHeatWatts && excessHeatWatts > 0 && tExhaustC > tSupplyC) {
-    const deltaT = tExhaustC - tSupplyC;
-    byHeatM3h = Math.round((3.6 * excessHeatWatts) / (1.206 * deltaT));
-  }
-
-  // 4. По влаговыделениям: L_w = W / (rho * (d_ух - d_пр))
-  let byMoistureM3h = 0;
-  if (excessMoistureGH && excessMoistureGH > 0 && dExhaustGKg > dSupplyGKg) {
-    const deltaD = dExhaustGKg - dSupplyGKg;
-    const rhoAir = 1.2;
-    byMoistureM3h = Math.round(excessMoistureGH / (rhoAir * deltaD));
-  }
-
-  // Определение доминирующего расхода:
-  const flows = [
-    { name: 'По людям (санитарная норма)', val: byPeopleM3h },
-    { name: 'По кратности воздухообмена', val: byRateM3h },
-    { name: 'По избыткам явного тепла', val: byHeatM3h },
-    { name: 'По избыткам влаги', val: byMoistureM3h }
+  const formulas = [
+    {
+      title: 'Расход воздуха по людям (санитарная норма)',
+      formulaStr: 'L_люд = N_чел · m_сан',
+      substitutionStr: `${peopleCount} чел · ${sanitaryNormPerPersonM3h} м³/ч`,
+      resultStr: `${byPeopleM3h} м³/ч`,
+      snipRef: 'СП 60.13330.2020 Приложение И'
+    },
+    {
+      title: 'Расход воздуха по кратности (L_кратн)',
+      formulaStr: 'L_кратн = V_пом · k_обм',
+      substitutionStr: `${volumeM3} м³ · ${airChangeRatePerHour} 1/ч`,
+      resultStr: `${byRateM3h} м³/ч`,
+      snipRef: 'СП 60.13330.2020 п. 7.1.3'
+    },
+    ...(excessHeatWatts > 0
+      ? [
+          {
+            title: 'Расход воздуха по избыткам тепла (L_тепл)',
+            formulaStr: 'L_тепл = 3.6 · Q_яв / (c · ρ · (t_ух - t_пр))',
+            substitutionStr: `3.6 · ${excessHeatWatts} / (1.005 · 1.20 · (${tExhaustC} - ${tSupplyC}))`,
+            resultStr: `${byHeatM3h} м³/ч`,
+            snipRef: 'СП 60.13330.2020 п. И.1'
+          }
+        ]
+      : []),
+    ...(excessMoistureGH > 0
+      ? [
+          {
+            title: 'Расход воздуха по избыткам влаги (L_влаг)',
+            formulaStr: 'L_влаг = W / (ρ · (d_ух - d_пр))',
+            substitutionStr: `${excessMoistureGH} / (1.20 · (${dExhaustGKg} - ${dSupplyGKg}))`,
+            resultStr: `${byMoistureM3h} м³/ч`,
+            snipRef: 'СП 60.13330.2020 п. И.2'
+          }
+        ]
+      : []),
+    {
+      title: 'Итоговый расчетный воздухообмен помещения (L_расч)',
+      formulaStr: 'L_расч = max(L_люд, L_кратн, L_тепл, L_влаг)',
+      substitutionStr: `max(${byPeopleM3h}, ${byRateM3h}, ${byHeatM3h}, ${byMoistureM3h})`,
+      resultStr: `${maxFlow} м³/ч (${dominantReason})`,
+      snipRef: 'СП 60.13330.2020 п. 7.1.2'
+    }
   ];
-
-  flows.sort((a, b) => b.val - a.val);
-  const requiredMaxFlowM3h = flows[0].val;
-  const dominantReason = flows[0].name;
 
   return {
     volumeM3,
@@ -60,32 +101,8 @@ export function calcAirExchange(input: AirExchangeInput): AirExchangeResult {
     byRateM3h,
     byHeatM3h,
     byMoistureM3h,
-    requiredMaxFlowM3h,
+    requiredMaxFlowM3h: maxFlow,
     dominantReason,
-    formulas: [
-      {
-        title: 'Расход воздуха по людям (L_чел)',
-        formulaStr: 'L_чел = N_чел · m_норм',
-        substitutionStr: `${peopleCount} чел · ${sanitaryNormPerPersonM3h} м³/ч`,
-        resultStr: `${byPeopleM3h} м³/ч`,
-        snipRef: 'СП 60.13330.2020 Приложение И.1'
-      },
-      {
-        title: 'Расход по избыткам явного тепла (L_q)',
-        formulaStr: 'L_q = 3.6 · Q_яв / (c · ρ · (t_ух - t_пр))',
-        substitutionStr: excessHeatWatts
-          ? `3.6 · ${excessHeatWatts} / (1.206 · (${tExhaustC} - ${tSupplyC}))`
-          : '—',
-        resultStr: `${byHeatM3h} м³/ч`,
-        snipRef: 'СП 60.13330.2020 Формула (И.2)'
-      },
-      {
-        title: 'Итоговый расчетный воздухообмен',
-        formulaStr: 'L_расч = max(L_чел, L_крат, L_q, L_w)',
-        substitutionStr: `max(${byPeopleM3h}, ${byRateM3h}, ${byHeatM3h}, ${byMoistureM3h})`,
-        resultStr: `${requiredMaxFlowM3h} м³/ч (${dominantReason})`,
-        snipRef: 'СП 60.13330.2020 п. 7.1.3'
-      }
-    ]
+    formulas
   };
 }
