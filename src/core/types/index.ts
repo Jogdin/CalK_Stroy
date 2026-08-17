@@ -582,7 +582,7 @@ export interface UnderfloorResult {
   }[];
 }
 
-// 8. Противодымная защита (СП 7.13130.2013)
+// 8. Противодымная защита (СП 7.13130.2013 Изм. 4 / МР ВНИИПО МЧС РФ)
 export interface SmokeExhaustInput {
   corridorAreaM2: number;
   corridorLengthM: number;
@@ -627,6 +627,173 @@ export interface PressurizationResult {
   deltaPDoorPa: number;
   doorOpeningForceN: number;
   isDoorForcePassed: boolean;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 8.1. Дымоудаление из помещений большого объема (Атриумы, Торговые залы, Склады, Автостоянки)
+export type LargeVolumeRoomType =
+  | 'atrium'             // Атриум / Пассаж
+  | 'shopping_hall'      // Торговый зал / Супермаркет
+  | 'warehouse_rack'     // Склад со стеллажным хранением
+  | 'parking_underground'// Подземная автостоянка
+  | 'industrial_hall';   // Производственный цех
+
+export interface AtriumSmokeInput {
+  roomType: LargeVolumeRoomType;
+  roomAreaM2: number;
+  roomHeightM: number;
+  smokeFreeHeightM: number; // Расчетная высота незадымляемой зоны y (м)
+  fireAreaM2?: number;      // Площадь очага пожара Fk (м²)
+  firePerimeterM?: number;  // Периметр очага горения Pk (м)
+  fireHeatPowerKW?: number; // Тепловая мощность очага Qk (кВт)
+  convectiveFraction?: number; // Доля конвективного тепла phi (обычно 0.7-0.8)
+  roomTempC?: number;       // Начальная температура в помещении (°C)
+  hasSprinklers?: boolean;  // Наличие спринклерного пожаротушения (ограничивает Qk)
+  dampersCount?: number;    // Число дымоприемных отверстий/клапанов
+}
+
+export interface AtriumSmokeResult {
+  roomHeightM: number;
+  smokeFreeHeightM: number;
+  smokeLayerThicknessM: number;
+  fireAreaM2: number;
+  firePerimeterM: number;
+  fireHeatPowerKW: number;
+  convectivePowerKW: number;
+  flameHeightM: number;
+  isPlumeAxisymmetric: boolean;
+  smokeMassFlowKgS: number;
+  smokeMassFlowKgH: number;
+  smokeTempC: number;
+  smokeDensityKgM3: number;
+  smokeVolumeFlowM3h: number;
+  criticalVelocityPlugholingMs: number;
+  criticalMaxFlowPerDamperM3h: number;
+  minDampersCount: number;
+  isPlugholingPrevented: boolean;
+  totalDamperAreaM2: number;
+  actualDampersCount: number;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 8.2. Системы приточной компенсации дымоудаления (СП 7.13130 п. 7.14, 8.8)
+export type CompensationAirSupplyType =
+  | 'mechanical'          // Механическая приточная система компенсации
+  | 'natural_openings'    // Естественный приток через автоматически открываемые проемы/ворота
+  | 'combined';           // Комбинированная компенсация
+
+export interface SmokeCompensationInput {
+  smokeExhaustVolumeM3h: number;
+  smokeExhaustMassKgS?: number;
+  smokeTempC?: number;
+  outsideTempC?: number;
+  compensationSupplyType: CompensationAirSupplyType;
+  imbalanceFactor?: number;    // Коэффициент компенсации (0.7 - 1.0, стандарт 0.75 - 0.8)
+  maxAirVelocityMs?: number;   // Максимальная допустимая скорость в нижней зоне (≤ 1.0 м/с по СП 7 п. 8.8)
+  grilleEffectiveAreaCoeff?: number; // Живое сечение решетки (0.6 - 0.85)
+  openingsCount?: number;      // Количество приточных решеток / проемов
+}
+
+export interface SmokeCompensationResult {
+  smokeMassFlowKgS: number;
+  compensationMassFlowKgS: number;
+  compensationVolumeFlowM3h: number;
+  outsideAirDensityKgM3: number;
+  imbalancePercent: number;
+  maxAllowedVelocityMs: number;
+  designVelocityMs: number;
+  isVelocitySafe: boolean; // v <= 1.0 м/с во избежание вихревого срыва дыма
+  totalRequiredFreeAreaM2: number;
+  totalRequiredGrossAreaM2: number;
+  areaPerOpeningM2: number;
+  openingsCount: number;
+  pressureDeficitPa: number;
+  isPressureDeficitSafe: boolean; // разрежение в помещении не препятствует эвакуации (<= 50 Па)
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 8.3. Подпор воздуха в тамбур-шлюзы и шахты лифтов (СП 7.13130 п. 7.14, 7.15, 7.16)
+export type AirlockCategory =
+  | 'residential_public'   // Жилые и общественные здания (v_откр >= 1.3 м/с)
+  | 'industrial_cat_a_b'   // Производственные категории А и Б (v_откр >= 1.5 м/с)
+  | 'basement_to_first'    // При выходе из подвальных помещений (v_откр >= 1.3 м/с)
+  | 'parking_airlock';     // Тамбур-шлюз при въезде/входе в подземную парковку (v_откр >= 1.3 м/с)
+
+export interface AirlockPressurizationInput {
+  airlockCategory: AirlockCategory;
+  doorWidthM: number;
+  doorHeightM: number;
+  insideTempC?: number;
+  outsideTempC?: number;
+  safetyMarginFactor?: number; // Коэффициент запаса на утечки в воздуховодах (1.1 - 1.2)
+  targetClosedDeltaPPa?: number; // Избыточное давление при закрытых дверях (20-50 Па, стандарт 35 Па)
+}
+
+export interface AirlockPressurizationResult {
+  doorAreaM2: number;
+  doorPerimeterM: number;
+  gapAreaPerDoorM2: number;
+  targetClosedDeltaPPa: number;
+  massFlowClosedDoorsKgS: number;
+  volumeFlowClosedDoorsM3h: number;
+  normativeOpenVelocityMs: number;
+  massFlowOpenDoorKgS: number;
+  volumeFlowOpenDoorM3h: number;
+  designMassFlowKgS: number;
+  designVolumeFlowM3h: number;
+  fanVolumeFlowM3h: number; // С учетом запаса на утечки
+  doorOpeningForceClosedN: number;
+  isDoorForceCompliant: boolean; // F <= 150 Н
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+export interface ElevatorShaftPressurizationInput {
+  floorCount: number;
+  isFirefightersLift: boolean; // Лифт для транспортирования пожарных подразделений
+  liftDoorWidthM: number;
+  liftDoorHeightM: number;
+  insideTempC?: number;
+  outsideTempC?: number;
+  windSpeedMs?: number;
+  hasAirlockAtGroundFloor?: boolean;
+}
+
+export interface ElevatorShaftPressurizationResult {
+  airDensityKgM3: number;
+  targetPressureAtBottomPa: number;
+  leakAreaPerLandingDoorM2: number;
+  totalShaftLeakAreaM2: number;
+  massFlowClosedShaftKgS: number;
+  volumeFlowClosedShaftM3h: number;
+  openDoorMassFlowKgS: number;
+  openDoorVolumeFlowM3h: number;
+  totalFanMassFlowKgS: number;
+  totalFanVolumeFlowM3h: number;
+  isCompliant: boolean;
   formulas: {
     title: string;
     formulaStr: string;

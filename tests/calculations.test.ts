@@ -26,7 +26,11 @@ import {
   calcAirJet,
   calculateChillerAndBufferTank,
   calculateVrfPiping,
-  calculateRefrigerantSafety
+  calculateRefrigerantSafety,
+  calculateAtriumSmokeExhaust,
+  calculateSmokeCompensation,
+  calculateAirlockPressurization,
+  calculateElevatorShaftPressurization
 } from '../src/core/calculations';
 
 describe('Calculation Engine - СП & СНиП Verification Suite', () => {
@@ -823,6 +827,117 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
     expect(r32Check.overallPassed).toBe(false);
     expect(r32Check.refrigerant.limitConcentrationKgM3).toBe(0.061);
   });
+
+  // =========================================================================
+  // ЭТАП 6: Расширенная противодымная защита (СП 7.13130 Изм. 4, МР ВНИИПО)
+  // =========================================================================
+
+  it('calculateAtriumSmokeExhaust: calculates smoke plume, temperature, flow and verifies plugholing', () => {
+    // Атриум высотой H=12м, незадымляемая зона y=7.5м, мощность очага Qk=2500 кВт, спринклеры
+    const res = calculateAtriumSmokeExhaust({
+      roomType: 'atrium',
+      roomAreaM2: 500,
+      roomHeightM: 12.0,
+      smokeFreeHeightM: 7.5,
+      fireAreaM2: 9.0,
+      firePerimeterM: 12.0,
+      fireHeatPowerKW: 2500,
+      convectiveFraction: 0.75,
+      roomTempC: 20,
+      hasSprinklers: true,
+      dampersCount: 4
+    });
+
+    expect(res.smokeLayerThicknessM).toBe(4.5); // 12 - 7.5 = 4.5м
+    expect(res.convectivePowerKW).toBe(1875); // 2500 * 0.75
+    expect(res.flameHeightM).toBeGreaterThan(3.0);
+    expect(res.flameHeightM).toBeLessThan(7.5);
+    expect(res.isPlumeAxisymmetric).toBe(true);
+    expect(res.smokeMassFlowKgS).toBeGreaterThan(15);
+    expect(res.smokeMassFlowKgS).toBeLessThan(40);
+    expect(res.smokeTempC).toBeGreaterThan(50);
+    expect(res.smokeTempC).toBeLessThan(250);
+    expect(res.smokeDensityKgM3).toBeGreaterThan(0.6);
+    expect(res.smokeVolumeFlowM3h).toBeGreaterThan(30000);
+    expect(res.criticalMaxFlowPerDamperM3h).toBeGreaterThan(5000);
+    expect(res.minDampersCount).toBeGreaterThanOrEqual(1);
+    expect(res.isPlugholingPrevented).toBe(true);
+    expect(res.totalDamperAreaM2).toBeGreaterThan(0.5);
+    expect(res.formulas.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('calculateSmokeCompensation: computes compensation air flow and checks velocity limit v <= 1.0 m/s', () => {
+    // Удаление дыма L_sm = 45 000 м³/ч при T_sm = 280 °C, t_нар = -25 °C, дисбаланс 0.80
+    const res = calculateSmokeCompensation({
+      smokeExhaustVolumeM3h: 45000,
+      smokeTempC: 280,
+      outsideTempC: -25,
+      compensationSupplyType: 'mechanical',
+      imbalanceFactor: 0.80,
+      maxAirVelocityMs: 1.0,
+      grilleEffectiveAreaCoeff: 0.70,
+      openingsCount: 2
+    });
+
+    expect(res.smokeMassFlowKgS).toBeGreaterThan(7.0);
+    expect(res.compensationMassFlowKgS).toBeCloseTo(res.smokeMassFlowKgS * 0.80, 1);
+    expect(res.outsideAirDensityKgM3).toBeGreaterThan(1.4); // 353 / (273.15 - 25) = 1.422
+    expect(res.compensationVolumeFlowM3h).toBeGreaterThan(10000);
+    expect(res.compensationVolumeFlowM3h).toBeLessThan(45000);
+    expect(res.isVelocitySafe).toBe(true);
+    expect(res.designVelocityMs).toBe(1.0);
+    expect(res.totalRequiredFreeAreaM2).toBeGreaterThan(3.0);
+    expect(res.totalRequiredGrossAreaM2).toBeGreaterThan(res.totalRequiredFreeAreaM2);
+    expect(res.areaPerOpeningM2).toBe(Number((res.totalRequiredGrossAreaM2 / 2).toFixed(2)));
+    expect(res.isPressureDeficitSafe).toBe(true);
+    expect(res.formulas.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('calculateAirlockPressurization: calculates closed doors leaks and open door flow with door force check', () => {
+    // Тамбур-шлюз при эвакуации, дверь 1.0 x 2.1 м, ΔP закрытых = 35 Па
+    const res = calculateAirlockPressurization({
+      airlockCategory: 'residential_public',
+      doorWidthM: 1.0,
+      doorHeightM: 2.1,
+      insideTempC: 20,
+      targetClosedDeltaPPa: 35,
+      safetyMarginFactor: 1.15
+    });
+
+    expect(res.doorAreaM2).toBe(2.1);
+    expect(res.doorPerimeterM).toBe(6.2);
+    expect(res.volumeFlowClosedDoorsM3h).toBeGreaterThan(30);
+    expect(res.volumeFlowClosedDoorsM3h).toBeLessThan(500);
+    expect(res.normativeOpenVelocityMs).toBe(1.3);
+    // При открытой двери: L = 3600 * 2.1 * 1.3 = 9828 м³/ч
+    expect(res.volumeFlowOpenDoorM3h).toBeGreaterThan(9000);
+    expect(res.fanVolumeFlowM3h).toBe(Math.round(res.volumeFlowOpenDoorM3h * 1.15));
+    expect(res.doorOpeningForceClosedN).toBeGreaterThan(45);
+    expect(res.doorOpeningForceClosedN).toBeLessThan(150);
+    expect(res.isDoorForceCompliant).toBe(true);
+    expect(res.formulas.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('calculateElevatorShaftPressurization: verifies firefighter lift pressurization in multi-storey building', () => {
+    // Шахта лифта для пожарных, 16 этажей, дверь лифта 1.0 x 2.1 м
+    const res = calculateElevatorShaftPressurization({
+      floorCount: 16,
+      isFirefightersLift: true,
+      liftDoorWidthM: 1.0,
+      liftDoorHeightM: 2.1,
+      insideTempC: 20,
+      outsideTempC: -25
+    });
+
+    expect(res.targetPressureAtBottomPa).toBe(40);
+    expect(res.totalShaftLeakAreaM2).toBe(0.075); // 15 закрытых дверей * 0.005
+    expect(res.volumeFlowClosedShaftM3h).toBeGreaterThan(500);
+    expect(res.openDoorVolumeFlowM3h).toBeGreaterThan(8000);
+    expect(res.totalFanVolumeFlowM3h).toBeGreaterThan(9000);
+    expect(res.isCompliant).toBe(true);
+    expect(res.formulas.length).toBeGreaterThanOrEqual(3);
+  });
 });
+
 
 

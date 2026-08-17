@@ -1,3 +1,6 @@
+export * from './smokeAtrium';
+export * from './smokeCompensation';
+export * from './smokePressurization';
 import { SmokeExhaustInput, SmokeExhaustResult, PressurizationInput, PressurizationResult } from '../types';
 
 // Расчет параметров дымоудаления из коридоров по СП 7.13130.2013 Изм. 4 и методике ВНИИПО
