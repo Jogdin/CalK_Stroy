@@ -1,223 +1,248 @@
 import React from 'react';
 import {
-  Wind,
   Thermometer,
+  Layers,
+  Wind,
+  Fan,
   Flame,
   Droplets,
-  ShieldAlert,
-  SunMedium,
   Grid,
-  Zap,
-  Building,
-  Radio,
-  FileText,
-  CheckCircle2,
-  Lock
+  ShieldAlert,
+  ChevronRight,
+  Calculator,
+  Compass
 } from 'lucide-react';
 
-export type CalculatorId =
-  | 'catalog'
-  | 'climate'
-  | 'thermal'
-  | 'duct'
-  | 'air_exchange'
-  | 'heat_loss'
-  | 'hydraulics'
-  | 'underfloor'
-  | 'smoke'
-  | 'heaters';
+export type CalculatorId = string;
 
 interface SidebarProps {
-  activeCalc: CalculatorId;
-  onSelectCalc: (id: CalculatorId) => void;
+  activeCalcId: string;
+  onSelectCalc: (id: string) => void;
+  onOpenCatalog: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeCalc, onSelectCalc }) => {
-  const ovikCalculators = [
-    {
-      id: 'climate' as CalculatorId,
-      title: 'Климатология РФ (А и Б)',
-      snip: 'СП 131.2025',
-      icon: <SunMedium size={18} />
-    },
-    {
-      id: 'thermal' as CalculatorId,
-      title: 'Теплотехника: R₀ и точка росы',
-      snip: 'СП 50.13330.2024',
-      icon: <Thermometer size={18} />
-    },
-    {
-      id: 'duct' as CalculatorId,
-      title: 'Аэродинамика воздуховодов',
-      snip: 'СП 60.13330.2020',
-      icon: <Wind size={18} />
-    },
-    {
-      id: 'air_exchange' as CalculatorId,
-      title: 'Воздухообмен помещений',
-      snip: 'СП 60 / СанПиН',
-      icon: <Grid size={18} />
-    },
-    {
-      id: 'heat_loss' as CalculatorId,
-      title: 'Теплопотери и инфильтрация',
-      snip: 'СП 60.13330.2020',
-      icon: <Flame size={18} />
-    },
-    {
-      id: 'hydraulics' as CalculatorId,
-      title: 'Гидравлика отопления',
-      snip: 'СП 60.13330.2020',
-      icon: <Droplets size={18} />
-    },
-    {
-      id: 'underfloor' as CalculatorId,
-      title: 'Водяной теплый пол',
-      snip: 'СП 60.13330.2020',
-      icon: <Thermometer size={18} />
-    },
-    {
-      id: 'heaters' as CalculatorId,
-      title: 'Калориферы и рекуператоры',
-      snip: 'СП 60.13330.2020',
-      icon: <SunMedium size={18} />
-    },
-    {
-      id: 'smoke' as CalculatorId,
-      title: 'Противодымная защита (СП 7)',
-      snip: 'СП 7.13130.2013',
-      icon: <ShieldAlert size={18} />
-    }
-  ];
+const CALCULATORS_MENU = [
+  {
+    id: 'climate',
+    name: 'Климатология РФ',
+    snip: 'СП 131.2025',
+    icon: Thermometer,
+    color: '#38bdf8', // Cyan
+    bgIcon: 'rgba(56, 189, 248, 0.15)'
+  },
+  {
+    id: 'thermal',
+    name: 'Теплотехника стены R₀',
+    snip: 'СП 50.13330',
+    icon: Layers,
+    color: '#fbbf24', // Amber
+    bgIcon: 'rgba(251, 191, 36, 0.15)'
+  },
+  {
+    id: 'duct',
+    name: 'Аэродинамика сети',
+    snip: 'СП 60.13330',
+    icon: Wind,
+    color: '#34d399', // Emerald
+    bgIcon: 'rgba(52, 211, 153, 0.15)'
+  },
+  {
+    id: 'air-exchange',
+    name: 'Воздухообмен (4 метода)',
+    snip: 'СП 60 / СанПиН',
+    icon: Fan,
+    color: '#f472b6', // Pink
+    bgIcon: 'rgba(244, 114, 182, 0.15)'
+  },
+  {
+    id: 'heaters',
+    name: 'Калориферы и рекуперация',
+    snip: 'СП 60.13330',
+    icon: Flame,
+    color: '#fb923c', // Orange
+    bgIcon: 'rgba(251, 146, 60, 0.15)'
+  },
+  {
+    id: 'heat-loss',
+    name: 'Теплопотери здания',
+    snip: 'СП 60.13330',
+    icon: Thermometer,
+    color: '#a78bfa', // Purple
+    bgIcon: 'rgba(167, 139, 250, 0.15)'
+  },
+  {
+    id: 'hydraulics',
+    name: 'Гидравлика отопления',
+    snip: 'СП 60.13330',
+    icon: Droplets,
+    color: '#60a5fa', // Blue
+    bgIcon: 'rgba(96, 165, 250, 0.15)'
+  },
+  {
+    id: 'underfloor',
+    name: 'Водяной теплый пол',
+    snip: 'СП 60 / EN 1264',
+    icon: Grid,
+    color: '#f59e0b', // Gold
+    bgIcon: 'rgba(245, 158, 11, 0.15)'
+  },
+  {
+    id: 'smoke',
+    name: 'Противодымная защита',
+    snip: 'СП 7.13130',
+    icon: ShieldAlert,
+    color: '#f87171', // Red
+    bgIcon: 'rgba(248, 113, 113, 0.15)'
+  }
+];
 
-  const roadmapSections = [
-    { title: 'ВК (Водоснабжение)', icon: <Droplets size={16} />, snip: 'СП 30.13330' },
-    { title: 'ЭОМ (Электроснабжение)', icon: <Zap size={16} />, snip: 'СП 256 / ПУЭ' },
-    { title: 'АР / КР (Конструктив)', icon: <Building size={16} />, snip: 'СП 63 / СП 16' },
-    { title: 'СС (Слаботочные сети)', icon: <Radio size={16} />, snip: 'СП 134' },
-    { title: 'ПОС и Сметы', icon: <FileText size={16} />, snip: 'ГЭСН / ФЕР' }
-  ];
-
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeCalcId,
+  onSelectCalc,
+  onOpenCatalog
+}) => {
   return (
     <aside className="sidebar">
       {/* Brand Header */}
-      <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div style={{ width: '38px', height: '38px', borderRadius: 'var(--radius-md)', background: 'linear-gradient(135deg, #3b82f6, #06b6d4)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 800, fontSize: '18px', boxShadow: '0 4px 12px rgba(59, 130, 246, 0.4)' }}>
-          C
+      <div
+        style={{
+          padding: '24px 20px',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px'
+        }}
+      >
+        <div
+          style={{
+            width: '40px',
+            height: '40px',
+            borderRadius: '12px',
+            background: 'linear-gradient(135deg, #2563eb, #38bdf8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            boxShadow: '0 4px 12px rgba(37, 99, 235, 0.4)'
+          }}
+        >
+          <Calculator size={22} />
         </div>
         <div>
-          <h2 style={{ fontSize: '16px', fontWeight: 800, letterSpacing: '-0.02em', background: 'linear-gradient(135deg, #60a5fa, #38bdf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+          <div style={{ fontWeight: 800, fontSize: '17px', color: '#fff', letterSpacing: '-0.3px' }}>
             CalK_Stroy
-          </h2>
-          <p style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 500 }}>
-            Single Source of Truth (СП РФ)
-          </p>
+          </div>
+          <div style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 500 }}>
+            Инженерная платформа ОВиК
+          </div>
         </div>
       </div>
 
-      {/* Nav List */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 12px' }}>
-        {/* Section 1: ОВиК (MVP Active) */}
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-brand)' }}>
-              1. Раздел ОВиК (MVP)
-            </span>
-            <span className="status-pill pass" style={{ padding: '1px 6px', fontSize: '10px' }}>
-              Активен
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {ovikCalculators.map((calc) => {
-              const isActive = activeCalc === calc.id;
-              return (
-                <button
-                  key={calc.id}
-                  onClick={() => onSelectCalc(calc.id)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    border: 'none',
-                    background: isActive ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(6, 182, 212, 0.15))' : 'transparent',
-                    color: isActive ? 'var(--text-brand)' : 'var(--text-secondary)',
-                    fontWeight: isActive ? 600 : 500,
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'all 0.15s ease',
-                    boxShadow: isActive ? '0 0 0 1px rgba(59, 130, 246, 0.3)' : 'none'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) e.currentTarget.style.background = 'var(--bg-input)';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) e.currentTarget.style.background = 'transparent';
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ color: isActive ? 'var(--accent-blue)' : 'var(--text-muted)' }}>
-                      {calc.icon}
-                    </span>
-                    <span>{calc.title}</span>
-                  </div>
-                  <span className="snip-badge" style={{ fontSize: '10px', padding: '2px 6px' }}>
-                    {calc.snip}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {/* Navigation List */}
+      <div style={{ flex: 1, padding: '16px 12px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        <div
+          style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.8px',
+            color: '#64748b',
+            padding: '4px 12px 8px'
+          }}
+        >
+          Калькуляторы ОВиК
         </div>
 
-        {/* Section 2: Дорожная карта разделов */}
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 12px', marginBottom: '8px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-              Дорожная карта (Roadmap)
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {roadmapSections.map((sec, idx) => (
+        {CALCULATORS_MENU.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeCalcId === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onSelectCalc(item.id)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                width: '100%',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: isActive ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid transparent',
+                background: isActive ? 'rgba(37, 99, 235, 0.2)' : 'transparent',
+                color: isActive ? '#fff' : '#cbd5e1',
+                textAlign: 'left',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
               <div
-                key={idx}
                 style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  background: item.bgIcon,
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 12px',
-                  borderRadius: 'var(--radius-md)',
-                  color: 'var(--text-muted)',
-                  fontSize: '12px',
-                  opacity: 0.7
+                  justifyContent: 'center',
+                  color: item.color,
+                  flexShrink: 0
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {sec.icon}
-                  <span>{sec.title}</span>
+                <Icon size={18} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: isActive ? 700 : 500,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                  }}
+                >
+                  {item.name}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Lock size={10} />
-                  <span style={{ fontSize: '10px' }}>Этап {idx + 2}</span>
+                <div style={{ fontSize: '11px', color: isActive ? '#93c5fd' : '#64748b', fontFamily: 'var(--font-mono)' }}>
+                  {item.snip}
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
+              {isActive && <ChevronRight size={16} color="#60a5fa" />}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Footer Info */}
-      <div style={{ padding: '16px', borderTop: '1px solid var(--border-subtle)', background: 'rgba(0,0,0,0.1)' }}>
-        <div style={{ fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-          Верифицировано по актуальным СП:
-          <div style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>
-            СП 131.2025 · СП 50.2024 · СП 60.2020
-          </div>
-        </div>
+      {/* Sidebar Footer */}
+      <div
+        style={{
+          padding: '16px',
+          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between'
+        }}
+      >
+        <button
+          onClick={onOpenCatalog}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            background: 'rgba(255, 255, 255, 0.05)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            color: '#e2e8f0',
+            padding: '8px 14px',
+            borderRadius: '10px',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            width: '100%',
+            justifyContent: 'center'
+          }}
+        >
+          <Compass size={14} className="text-cyan-400" />
+          <span>Все 9 калькуляторов</span>
+        </button>
       </div>
     </aside>
   );

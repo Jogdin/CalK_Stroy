@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/common/Header';
-import { Sidebar, CalculatorId } from './components/common/Sidebar';
+import { Sidebar } from './components/common/Sidebar';
 import { CalculatorCatalog } from './components/catalog/CalculatorCatalog';
+
+// Calculators
 import { ClimateCalculator } from './components/calculators/climate/ClimateCalculator';
 import { ThermalCalculator } from './components/calculators/thermal/ThermalCalculator';
 import { DuctCalculator } from './components/calculators/ventilation/DuctCalculator';
@@ -13,55 +15,28 @@ import { UnderfloorCalculator } from './components/calculators/heating/Underfloo
 import { SmokeCalculator } from './components/calculators/smoke/SmokeCalculator';
 
 export const App: React.FC = () => {
-  const [activeCalc, setActiveCalc] = useState<CalculatorId>('catalog');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [activeCalcId, setActiveCalcId] = useState<string>('heat-loss');
+  const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'design' | 'formula'>('design');
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
-  const getCalcTitle = (id: CalculatorId): string => {
-    switch (id) {
-      case 'catalog':
-        return 'Каталог калькуляторов';
+  const renderCalculator = () => {
+    switch (activeCalcId) {
       case 'climate':
-        return 'Строительная климатология (СП 131.2025)';
-      case 'thermal':
-        return 'Теплотехника: R₀ и точка росы (СП 50.13330)';
-      case 'duct':
-        return 'Аэродинамика воздуховодов (СП 60.13330)';
-      case 'air_exchange':
-        return 'Воздухообмен помещений (СП 60 / СанПиН)';
-      case 'heaters':
-        return 'Калориферы и рекуператоры (СП 60.13330)';
-      case 'heat_loss':
-        return 'Теплопотери и инфильтрация (СП 60.13330)';
-      case 'hydraulics':
-        return 'Гидравлика отопления (СП 60.13330)';
-      case 'underfloor':
-        return 'Водяной теплый пол (СП 60.13330)';
-      case 'smoke':
-        return 'Противодымная защита (СП 7.13130)';
-      default:
-        return '';
-    }
-  };
-
-  const renderActiveCalculator = () => {
-    switch (activeCalc) {
-      case 'catalog':
-        return <CalculatorCatalog onSelectCalc={(id) => setActiveCalc(id)} />;
-      case 'climate':
-        return <ClimateCalculator onNavigateToThermal={() => setActiveCalc('thermal')} />;
+        return <ClimateCalculator />;
       case 'thermal':
         return <ThermalCalculator />;
       case 'duct':
         return <DuctCalculator />;
-      case 'air_exchange':
+      case 'air-exchange':
         return <AirExchangeCalculator />;
       case 'heaters':
         return <HeatersCalculator />;
-      case 'heat_loss':
+      case 'heat-loss':
         return <HeatLossCalculator />;
       case 'hydraulics':
         return <HydraulicsCalculator />;
@@ -70,28 +45,63 @@ export const App: React.FC = () => {
       case 'smoke':
         return <SmokeCalculator />;
       default:
-        return <CalculatorCatalog onSelectCalc={(id) => setActiveCalc(id)} />;
+        return <HeatLossCalculator />;
+    }
+  };
+
+  const getCalcTitle = (id: string) => {
+    switch (id) {
+      case 'climate': return 'Строительная климатология (СП 131.2025)';
+      case 'thermal': return 'Теплотехника: R₀ и градиент (СП 50.13330)';
+      case 'duct': return 'Аэродинамика воздуховодов (СП 60.13330)';
+      case 'air-exchange': return 'Воздухообмен помещений (4 метода)';
+      case 'heaters': return 'Калориферы и рекуперация (СП 60.13330)';
+      case 'heat-loss': return 'Теплопотери и инфильтрация здания';
+      case 'hydraulics': return 'Гидравлика систем отопления (СП 60)';
+      case 'underfloor': return 'Водяной теплый пол (СП 60 / EN 1264)';
+      case 'smoke': return 'Противодымная вентиляция (СП 7.13130)';
+      default: return 'Инженерный калькулятор';
     }
   };
 
   return (
     <div className="app-layout">
-      {/* Боковая навигация */}
-      <Sidebar activeCalc={activeCalc} onSelectCalc={(id) => setActiveCalc(id)} />
+      {/* Левая боковая панель с яркими иконками элементов */}
+      <Sidebar
+        activeCalcId={activeCalcId}
+        onSelectCalc={(id) => {
+          setActiveCalcId(id);
+          setIsCatalogOpen(false);
+        }}
+        onOpenCatalog={() => setIsCatalogOpen(true)}
+      />
 
-      {/* Основной контент */}
-      <main className="main-content">
+      {/* Основная рабочая область */}
+      <div className="main-content">
         <Header
           theme={theme}
           setTheme={setTheme}
-          activeCalcTitle={getCalcTitle(activeCalc)}
-          onOpenCatalog={() => setActiveCalc('catalog')}
+          activeCalcTitle={getCalcTitle(activeCalcId)}
+          onOpenCatalog={() => setIsCatalogOpen(true)}
+          activeViewMode={viewMode}
+          onSelectViewMode={setViewMode}
         />
 
-        <div className="content-container">
-          {renderActiveCalculator()}
-        </div>
-      </main>
+        <main className="content-container">
+          {renderCalculator()}
+        </main>
+      </div>
+
+      {/* Модальный каталог */}
+      {isCatalogOpen && (
+        <CalculatorCatalog
+          onSelectCalc={(id) => {
+            setActiveCalcId(id);
+            setIsCatalogOpen(false);
+          }}
+          onClose={() => setIsCatalogOpen(false)}
+        />
+      )}
     </div>
   );
 };

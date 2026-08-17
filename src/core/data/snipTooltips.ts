@@ -114,3 +114,6 @@ export const SNIP_REFERENCES: Record<string, SnipReference> = {
     excerpt: 'Избыточное давление воздуха при подпоре в лестничные клетки и шахты лифтов должно быть не менее 20 Па и не более значения, при котором усилие для открывания дверей на путях эвакуации превышает 150 Н.'
   }
 };
+
+export const SNIP_TOOLTIPS = SNIP_REFERENCES;
+

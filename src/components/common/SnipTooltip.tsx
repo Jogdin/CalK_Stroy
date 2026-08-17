@@ -1,88 +1,107 @@
-import React, { useState } from 'react';
-import { BookOpen, ExternalLink, X, Info } from 'lucide-react';
-import { SNIP_REFERENCES } from '../../core/data/snipTooltips';
-import { SnipReference } from '../../core/types';
+import React from 'react';
+import { X, BookOpen, CheckCircle } from 'lucide-react';
+import { SNIP_TOOLTIPS } from '../../core/data/snipTooltips';
 
-interface SnipTooltipProps {
-  refId: string;
+export interface SnipTooltipProps {
+  snipId?: string;
+  referenceId?: string;
+  refId?: string;
   label?: string;
-  inline?: boolean;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
-export const SnipTooltip: React.FC<SnipTooltipProps> = ({ refId, label, inline = false }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-
-  const snipRef: SnipReference | undefined = SNIP_REFERENCES[refId] || {
-    id: refId,
+export const SnipTooltip: React.FC<SnipTooltipProps> = ({
+  snipId,
+  referenceId,
+  refId,
+  isOpen = true,
+  onClose = () => {}
+}) => {
+  const targetId = snipId || referenceId || refId || 'sp60_section6';
+  const refData = (SNIP_TOOLTIPS as Record<string, any>)[targetId] || {
+    id: targetId,
     code: 'СП РФ',
-    fullTitle: 'Нормативная документация РФ',
-    clause: 'Нормативный пункт',
-    excerpt: 'Официальный норматив строительного проектирования РФ.'
+    title: 'Строительные нормы и правила Российской Федерации',
+    fullTitle: 'Строительные нормы и правила Российской Федерации',
+    clause: 'Нормативное требование',
+    text: 'Расчет выполняется в строгом соответствии с действующими нормативными документами РФ (СП/СНиП).'
   };
 
+  if (!isOpen) return null;
+
   return (
-    <>
-      <span
-        className={`snip-badge ${inline ? 'inline-flex' : ''}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setIsOpen(true);
-        }}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => setIsHovered(false)}
-        title="Нажмите для просмотра нормативной выдержки из СП"
-      >
-        <BookOpen size={12} className="text-blue-400" />
-        <span>{label || snipRef.code}</span>
-        <span style={{ opacity: 0.6, fontSize: '10px' }}>{snipRef.clause.split(',')[0]}</span>
-      </span>
-
-      {/* Модальное окно с официальной выдержкой из СП */}
-      {isOpen && (
-        <div className="modal-overlay" onClick={() => setIsOpen(false)}>
-          <div className="modal-content glass-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '16px', marginBottom: '16px' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                  <span className="snip-badge" style={{ fontSize: '13px', padding: '4px 10px' }}>
-                    <BookOpen size={14} />
-                    {snipRef.code}
-                  </span>
-                  <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{snipRef.clause}</span>
-                </div>
-                <h3 style={{ fontSize: '18px', color: 'var(--text-primary)' }}>{snipRef.fullTitle}</h3>
-              </div>
-              <button
-                className="btn btn-secondary"
-                style={{ padding: '6px', borderRadius: 'var(--radius-full)' }}
-                onClick={() => setIsOpen(false)}
-              >
-                <X size={18} />
-              </button>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: '#eff6ff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#2563eb'
+              }}
+            >
+              <BookOpen size={20} />
             </div>
-
-            <div style={{ background: 'rgba(59, 130, 246, 0.06)', border: '1px solid rgba(59, 130, 246, 0.2)', borderRadius: 'var(--radius-md)', padding: '16px', marginBottom: '18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--accent-blue)', fontWeight: 600, fontSize: '13px', marginBottom: '8px' }}>
-                <Info size={16} />
-                Официальная выдержка из первоисточника:
-              </div>
-              <p style={{ fontSize: '14px', lineHeight: 1.6, color: 'var(--text-primary)', fontStyle: 'italic' }}>
-                «{snipRef.excerpt}»
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                Локальный PDF-первоисточник верифицирован (Single Source of Truth)
+            <div>
+              <span className="snip-badge" style={{ marginBottom: '4px' }}>
+                {refData.code || 'СП РФ'}
               </span>
-              <button className="btn btn-primary" onClick={() => setIsOpen(false)}>
-                Понятно
-              </button>
+              <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+                {refData.clause || refData.title}
+              </h3>
             </div>
           </div>
+          <button
+            onClick={onClose}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'var(--text-muted)',
+              padding: '4px'
+            }}
+          >
+            <X size={20} />
+          </button>
         </div>
-      )}
-    </>
+
+        {/* Full Title */}
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px', fontWeight: 500 }}>
+          {refData.fullTitle || refData.title}
+        </div>
+
+        {/* Excerpt */}
+        <div
+          style={{
+            background: '#f8fafc',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 'var(--radius-md)',
+            padding: '16px 18px',
+            fontSize: '13.5px',
+            lineHeight: '1.6',
+            color: '#1e293b',
+            marginBottom: '20px'
+          }}
+        >
+          {refData.text || refData.excerpt}
+        </div>
+
+        {/* Footer */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <button className="btn btn-primary" onClick={onClose}>
+            <CheckCircle size={16} />
+            <span>Понятно</span>
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };
