@@ -42,6 +42,30 @@ export interface ClimateResult {
   }[];
 }
 
+// 1.3. Градиент температур по высоте (СП 60.13330 п. 5.3)
+export interface HeightGradientInput {
+  roomHeightM: number;
+  tWorkingZoneC: number;
+  tOutsideC: number;
+  roomType: 'industrial_high_heat' | 'industrial_normal' | 'warehouse' | 'atrium' | 'public_hall';
+  hasAirHeatingOrRecirculation?: boolean;
+}
+
+export interface HeightGradientResult {
+  tempGradientDegPerM: number;
+  tUnderCeilingC: number;
+  tMeanRoomC: number;
+  deltaTWorkingToCeiling: number;
+  points: { heightM: number; tempC: number }[];
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
 // 2. Теплотехника (СП 50.13330.2024)
 export interface MaterialData {
   id: string;
@@ -83,6 +107,113 @@ export interface WallThermalResult {
     tIn: number;
     tOut: number;
   }[];
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 2.5. Удельная теплозащитная характеристика здания (СП 50 Раздел 10)
+export interface BuildingEfficiencyInput {
+  buildingCategory: BuildingCategory;
+  heatedVolumeM3: number;
+  heatedFloorAreaM2: number;
+  areaWallsM2: number;
+  r0Walls: number;
+  areaWindowsM2: number;
+  r0Windows: number;
+  areaRoofM2: number;
+  r0Roof: number;
+  areaGroundFloorM2: number;
+  r0GroundFloor: number;
+  gsop: number;
+}
+
+export type EnergyEfficiencyClass = 'A++' | 'A+' | 'A' | 'B+' | 'B' | 'C+' | 'C' | 'C-' | 'D' | 'E' | 'F' | 'G';
+
+export interface BuildingEfficiencyResult {
+  totalEnvelopeAreaM2: number;
+  compactnessFactor: number;
+  compactnessNorm: number;
+  isCompactnessPassed: boolean;
+  qDesignSpecificWPerM3K: number;
+  qNormSpecificWPerM3K: number;
+  energyDeviationPercent: number;
+  energyClass: EnergyEfficiencyClass;
+  energyClassLabel: string;
+  energyClassDescription: string;
+  isPassed: boolean;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 2.6. Расчет светопрозрачных конструкций (СП 50.13330 Таблица 3, Приложение Е, ГОСТ 24866)
+export type WindowProfileType =
+  | 'pvc_3cam'
+  | 'pvc_5cam'
+  | 'pvc_6cam'
+  | 'alu_cold'
+  | 'alu_warm_24'
+  | 'alu_warm_34'
+  | 'wood_pine_68'
+  | 'wood_oak_78'
+  | 'pvc_single_cam'
+  | 'pvc_double_cam'
+  | 'pvc_double_i_glass'
+  | 'alu_thermal_break'
+  | 'wood_double_i_glass';
+
+export type WindowGlazingType =
+  | 'single'
+  | 'double_4_16_4'
+  | 'double_4_16Ar_4i'
+  | 'triple_4_10_4_10_4'
+  | 'triple_4_14Ar_4_14Ar_4i'
+  | 'triple_4i_14Ar_4_14Ar_4i';
+
+export type WindowSpacerType = 'aluminum' | 'warm_edge';
+
+export interface WindowsThermalInput {
+  windowType?: WindowProfileType;
+  profileType?: WindowProfileType;
+  glazingType?: WindowGlazingType;
+  spacerType?: WindowSpacerType;
+  widthM: number;
+  heightM: number;
+  frameAreaFraction?: number; // 0.15 - 0.40
+  hasArgonFilling?: boolean;
+  hasWarmEdgeSpacer?: boolean;
+  tIntC?: number;
+  tExtC?: number;
+  humidityIntPercent?: number;
+  rReq?: number;
+}
+
+export interface WindowsThermalResult {
+  totalAreaM2: number;
+  glazingAreaM2: number;
+  frameAreaM2: number;
+  perimeterGlazingM: number;
+  r0Glazing: number;
+  r0Frame: number;
+  r0TotalWindow: number;
+  psiSpacer: number;
+  solarHeatGainCoeffG: number;
+  lightTransmittanceT: number;
+  tIntSurfaceC: number;
+  tEdgeSurfaceC: number;
+  dewPointC: number;
+  isCondensationEdgeRisk: boolean;
+  rReq: number;
+  isPassedReq: boolean;
   formulas: {
     title: string;
     formulaStr: string;

@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   calcClimate,
   calcWallThermal,
+  calculateHeightGradient,
+  calculateBuildingEfficiency,
+  calculateWindowsThermal,
   calcDuctAerodynamics,
   calcAirExchange,
   calcHeatLoss,
@@ -182,5 +185,78 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
     expect(res.heatCapacityKW).toBeGreaterThan(10);
     expect(res.tAfterRecoveryC).toBeGreaterThan(0);
     expect(res.frostRisk).toBe(true); // -25C inlet with 70% efficiency causes exhaust to drop below 0
+  });
+
+  it('calculateHeightGradient (ЭТАП 1): calculates stratification for H > 4m and destratification effect', () => {
+    const withoutDestrat = calculateHeightGradient({
+      roomHeightM: 8.0,
+      tWorkingZoneC: 18.0,
+      tOutsideC: -25.0,
+      roomType: 'industrial_normal',
+      hasAirHeatingOrRecirculation: false
+    });
+
+    expect(withoutDestrat.tempGradientDegPerM).toBe(0.8);
+    expect(withoutDestrat.deltaTWorkingToCeiling).toBe(4.8); // 0.8 * (8 - 2)
+    expect(withoutDestrat.tUnderCeilingC).toBe(22.8); // 18 + 4.8
+    expect(withoutDestrat.tMeanRoomC).toBe(20.4);
+    expect(withoutDestrat.points.length).toBeGreaterThan(5);
+
+    const withDestrat = calculateHeightGradient({
+      roomHeightM: 8.0,
+      tWorkingZoneC: 18.0,
+      tOutsideC: -25.0,
+      roomType: 'industrial_normal',
+      hasAirHeatingOrRecirculation: true
+    });
+
+    expect(withDestrat.tempGradientDegPerM).toBeLessThan(withoutDestrat.tempGradientDegPerM);
+    expect(withDestrat.tUnderCeilingC).toBeLessThan(withoutDestrat.tUnderCeilingC);
+  });
+
+  it('calculateBuildingEfficiency (ЭТАП 1): computes specific heat characteristics and energy class', () => {
+    const res = calculateBuildingEfficiency({
+      buildingCategory: 'residential',
+      heatedVolumeM3: 4000,
+      heatedFloorAreaM2: 1200,
+      areaWallsM2: 1000,
+      r0Walls: 3.5,
+      areaWindowsM2: 200,
+      r0Windows: 0.65,
+      areaRoofM2: 400,
+      r0Roof: 4.2,
+      areaGroundFloorM2: 400,
+      r0GroundFloor: 3.8,
+      gsop: 4550
+    });
+
+    expect(res.totalEnvelopeAreaM2).toBe(2000);
+    expect(res.compactnessFactor).toBe(0.5);
+    expect(res.qDesignSpecificWPerM3K).toBeGreaterThan(0.15);
+    expect(res.qNormSpecificWPerM3K).toBeGreaterThan(0.2);
+    expect(['A++', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'C-', 'D', 'E', 'F', 'G']).toContain(res.energyClass);
+    expect(res.formulas.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('calculateWindowsThermal (ЭТАП 1): sizes window and checks condensation risk in edge zone', () => {
+    const res = calculateWindowsThermal({
+      widthM: 1.5,
+      heightM: 1.8,
+      profileType: 'pvc_5cam',
+      glazingType: 'triple_4_14Ar_4_14Ar_4i',
+      spacerType: 'warm_edge',
+      tIntC: 20,
+      tExtC: -25,
+      humidityIntPercent: 55,
+      rReq: 0.60
+    });
+
+    expect(res.totalAreaM2).toBe(2.7);
+    expect(res.glazingAreaM2).toBeGreaterThan(1.8);
+    expect(res.r0Glazing).toBe(0.78);
+    expect(res.r0Frame).toBe(0.78);
+    expect(res.r0TotalWindow).toBeGreaterThan(0.65);
+    expect(res.isPassedReq).toBe(true);
+    expect(res.tEdgeSurfaceC).toBeGreaterThan(0);
   });
 });
