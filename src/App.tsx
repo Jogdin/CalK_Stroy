@@ -12,11 +12,12 @@ import { HeatersCalculator } from './components/calculators/ventilation/HeatersC
 import { HeatLossCalculator } from './components/calculators/heating/HeatLossCalculator';
 import { HydraulicsCalculator } from './components/calculators/heating/HydraulicsCalculator';
 import { UnderfloorCalculator } from './components/calculators/heating/UnderfloorCalculator';
+import { CoolingVrfCalculator } from './components/calculators/cooling/CoolingVrfCalculator';
 import { SmokeCalculator } from './components/calculators/smoke/SmokeCalculator';
 
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
-  const [activeCalcId, setActiveCalcId] = useState<string>('heat-loss');
+  const [activeCalcId, setActiveCalcId] = useState<string>('cooling-vrf');
   const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'design' | 'formula'>('design');
 
@@ -42,10 +43,12 @@ export const App: React.FC = () => {
         return <HydraulicsCalculator />;
       case 'underfloor':
         return <UnderfloorCalculator />;
+      case 'cooling-vrf':
+        return <CoolingVrfCalculator />;
       case 'smoke':
         return <SmokeCalculator />;
       default:
-        return <HeatLossCalculator />;
+        return <CoolingVrfCalculator />;
     }
   };
 
@@ -59,6 +62,7 @@ export const App: React.FC = () => {
       case 'heat-loss': return 'Теплопотери по зонам, Инсоляция и Баланс (СП 60.13330)';
       case 'hydraulics': return 'Водяное отопление: Гидравлика, Экспанзомат, Приборы, Kv и Компенсаторы (СП 60 / СП 41-101)';
       case 'underfloor': return 'Водяной теплый пол (СП 60 / EN 1264)';
+      case 'cooling-vrf': return 'Холодоснабжение, чиллеры, VRF трассировка и ПДК (СП 60 / ГОСТ EN 378)';
       case 'smoke': return 'Противодымная вентиляция (СП 7.13130)';
       default: return 'Инженерный калькулятор';
     }

@@ -11,7 +11,8 @@ import {
   ShieldAlert,
   ArrowRight,
   BookOpen,
-  X
+  X,
+  Snowflake
 } from 'lucide-react';
 
 export interface CalculatorCatalogProps {
@@ -94,6 +95,15 @@ const CATALOG_ITEMS = [
     color: '#f59e0b'
   },
   {
+    id: 'cooling-vrf',
+    name: 'Холодоснабжение, чиллеры и VRF',
+    snip: 'СП 60.13330 / EN 378',
+    category: 'Холодоснабжение',
+    desc: 'Сбор холодильных нагрузок, расчет буферной емкости чиллера против тактования, подбор рефнетов и диаметров VRF трасс, проверка ПДК фреона.',
+    icon: Snowflake,
+    color: '#06b6d4'
+  },
+  {
     id: 'smoke',
     name: 'Противодымная защита (СП 7)',
     snip: 'СП 7.13130.2013 Изм. 4',
@@ -118,7 +128,7 @@ export const CalculatorCatalog: React.FC<CalculatorCatalogProps> = ({
     if (onClose) onClose();
   };
 
-  const categories = ['Все', 'Вентиляция', 'Отопление', 'Ограждающие конструкции', 'Климат', 'Безопасность'];
+  const categories = ['Все', 'Холодоснабжение', 'Вентиляция', 'Отопление', 'Ограждающие конструкции', 'Климат', 'Безопасность'];
 
   const filtered = CATALOG_ITEMS.filter((item) => {
     const matchesSearch =

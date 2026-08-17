@@ -10,7 +10,8 @@ import {
   ShieldAlert,
   ChevronRight,
   Calculator,
-  Compass
+  Compass,
+  Snowflake
 } from 'lucide-react';
 
 export type CalculatorId = string;
@@ -85,6 +86,14 @@ const CALCULATORS_MENU = [
     icon: Grid,
     color: '#f59e0b', // Gold
     bgIcon: 'rgba(245, 158, 11, 0.15)'
+  },
+  {
+    id: 'cooling-vrf',
+    name: 'Холодоснабжение и VRF',
+    snip: 'СП 60 / EN 378',
+    icon: Snowflake,
+    color: '#06b6d4', // Cyan/Teal
+    bgIcon: 'rgba(6, 182, 212, 0.15)'
   },
   {
     id: 'smoke',

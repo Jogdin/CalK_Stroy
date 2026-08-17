@@ -23,7 +23,10 @@ import {
   calcAirStatePoint,
   calcRamzinProcess,
   calcAcoustics,
-  calcAirJet
+  calcAirJet,
+  calculateChillerAndBufferTank,
+  calculateVrfPiping,
+  calculateRefrigerantSafety
 } from '../src/core/calculations';
 
 describe('Calculation Engine - СП & СНиП Verification Suite', () => {
@@ -685,6 +688,140 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
     });
 
     expect(freeJet.throwDistanceTo02Ms).toBeLessThan(ceilingJet.throwDistanceTo02Ms);
+  });
+
+  // =========================================================================
+  // ЭТАП 5: Холодоснабжение, мультизональные VRF и безопасность хладагентов
+  // =========================================================================
+
+  it('calculateChillerAndBufferTank (ЭТАП 5): computes chiller loads, glycol flow rate and anti-cycling buffer tank', () => {
+    // 1. Чиллер для офисного здания (4 зоны, 72 кВт, k_одн = 0.85, k_зап = 1.10)
+    const chillerWater = calculateChillerAndBufferTank({
+      zones: [
+        { id: '1', name: 'OpenSpace', heatLoadKw: 25.0 },
+        { id: '2', name: 'Конференц', heatLoadKw: 15.0 },
+        { id: '3', name: 'Серверная', heatLoadKw: 12.0 },
+        { id: '4', name: 'Кабинеты', heatLoadKw: 20.0 }
+      ],
+      simultaneityFactor: 0.85,
+      safetyMarginFactor: 1.10,
+      coolantType: 'water',
+      tempSupply: 7,
+      tempReturn: 12,
+      minUnloadingStepPercent: 25,
+      minCompressorRunTimeSec: 360,
+      allowedTempDifferential: 1.5,
+      pipeNetworkVolumeLiters: 350
+    });
+
+    expect(chillerWater.totalRawLoadKw).toBe(72.0);
+    expect(chillerWater.designCoolingLoadKw).toBeCloseTo(67.32, 1); // 72 * 0.85 * 1.10
+    expect(chillerWater.coolantDeltaT).toBe(5.0);
+    expect(chillerWater.coolantFlowRateM3h).toBeGreaterThan(11.0);
+    expect(chillerWater.coolantFlowRateLps).toBeGreaterThan(3.0);
+    expect(chillerWater.minStepLoadKw).toBeCloseTo(16.83, 1); // 67.32 * 0.25
+    expect(chillerWater.minRequiredSystemVolumeLiters).toBeGreaterThan(900);
+    expect(chillerWater.bufferTankVolumeLiters).toBeGreaterThan(550);
+    expect(chillerWater.recommendedNominalTankLiters).toBeGreaterThanOrEqual(chillerWater.bufferTankVolumeLiters);
+    expect(chillerWater.specificVolumeLitersPerKw).toBeGreaterThan(10); // норма 10-25 л/кВт
+
+    // 2. Сравнение с раствором этиленгликоля 30% (меньшая теплоемкость c_p=3.82 -> больший расход хладоносителя)
+    const chillerGlycol = calculateChillerAndBufferTank({
+      zones: [{ id: '1', name: 'Нагрузка', heatLoadKw: 60.0 }],
+      simultaneityFactor: 1.0,
+      safetyMarginFactor: 1.0,
+      coolantType: 'ethylene_30',
+      tempSupply: 7,
+      tempReturn: 12,
+      minUnloadingStepPercent: 33,
+      minCompressorRunTimeSec: 300,
+      allowedTempDifferential: 1.5,
+      pipeNetworkVolumeLiters: 200
+    });
+
+    expect(chillerGlycol.coolantProps.density).toBe(1045);
+    expect(chillerGlycol.coolantFlowRateM3h).toBeGreaterThan(chillerWater.coolantFlowRateM3h * 0.8);
+    expect(chillerGlycol.bufferTankVolumeLiters).toBeGreaterThan(0);
+  });
+
+  it('calculateVrfPiping (ЭТАП 5): selects pipe diameters, Y-refnets, checks geometry and calculates additional charge', () => {
+    const vrf = calculateVrfPiping({
+      outdoorCapacityKw: 45.0,
+      refrigerant: 'R410A',
+      factoryChargeKg: 8.5,
+      mainLineLengthM: 25,
+      equivalentLengthAllowancePercent: 15,
+      indoorUnits: [
+        { id: 'u1', name: 'Блок 1', coolingCapacityKw: 7.1, branchPipeLengthM: 12, elevationDiffFromOutdoorM: 8, roomAreaM2: 28, roomHeightM: 3.0 },
+        { id: 'u2', name: 'Блок 2', coolingCapacityKw: 5.6, branchPipeLengthM: 15, elevationDiffFromOutdoorM: 8, roomAreaM2: 20, roomHeightM: 3.0 },
+        { id: 'u3', name: 'Блок 3', coolingCapacityKw: 14.0, branchPipeLengthM: 22, elevationDiffFromOutdoorM: 4, roomAreaM2: 60, roomHeightM: 3.0 },
+        { id: 'u4', name: 'Блок 4', coolingCapacityKw: 4.5, branchPipeLengthM: 18, elevationDiffFromOutdoorM: 0, roomAreaM2: 12, roomHeightM: 2.8 },
+        { id: 'u5', name: 'Блок 5', coolingCapacityKw: 8.0, branchPipeLengthM: 10, elevationDiffFromOutdoorM: 4, roomAreaM2: 35, roomHeightM: 3.0 }
+      ]
+    });
+
+    expect(vrf.totalIndoorCapacityKw).toBe(39.2);
+    expect(vrf.diversityRatioPercent).toBeCloseTo(87.1, 1);
+    expect(vrf.mainLineDiameters.liquidInch).toBe('1/2"');
+    expect(vrf.mainLineDiameters.gasInch).toBe('1-1/8"');
+    expect(vrf.selectedRefnets.length).toBe(4); // n-1 рефнетов
+    expect(vrf.branches.length).toBe(5);
+    expect(vrf.totalPipeLengthM).toBe(102); // 25 + 12 + 15 + 22 + 18 + 10 = 102 м
+    expect(vrf.longestActualLengthM).toBe(47); // 25 + 22 = 47 м
+    expect(vrf.longestEquivalentLengthM).toBeCloseTo(54.05, 1);
+    expect(vrf.allGeometryPassed).toBe(true);
+    expect(vrf.additionalChargeKg).toBeGreaterThan(4.0); // дозаправка
+    expect(vrf.totalSystemChargeKg).toBeGreaterThan(12.5); // 8.5 + дозаправка
+  });
+
+  it('calculateRefrigerantSafety (ЭТАП 5): tests critical room limit concentration (MAC/LEL) and sizes emergency ventilation', () => {
+    // 1. Проверка безопасного помещения
+    const safeCheck = calculateRefrigerantSafety({
+      refrigerant: 'R410A',
+      totalSystemChargeKg: 10.0,
+      rooms: [
+        { roomId: 'r1', roomName: 'Большой зал', roomAreaM2: 80, roomHeightM: 3.0, indoorUnitCapacityKw: 16.0 }, // V = 240 м³, C = 10/240 = 0.042 кг/м³ << 0.44
+        { roomId: 'r2', roomName: 'Офис', roomAreaM2: 40, roomHeightM: 3.0, indoorUnitCapacityKw: 8.0 } // V = 120 м³, C = 10/120 = 0.083 кг/м³
+      ],
+      emergencyAirChangeRate: 8
+    });
+
+    expect(safeCheck.overallPassed).toBe(true);
+    expect(safeCheck.emergencyVentilationRequired).toBe(false);
+    expect(safeCheck.criticalRoom.isSafe).toBe(true);
+    expect(safeCheck.criticalRoom.concentrationKgM3).toBeCloseTo(0.0833, 3);
+
+    // 2. Проверка опасного маленького помещения (серверная/каморка 8 м² x 2.5 м = 20 м³ при заправке 15 кг -> C = 0.75 кг/м³ > 0.44)
+    const dangerousCheck = calculateRefrigerantSafety({
+      refrigerant: 'R410A',
+      totalSystemChargeKg: 15.0,
+      rooms: [
+        { roomId: 'r1', roomName: 'Зал', roomAreaM2: 100, roomHeightM: 3.0, indoorUnitCapacityKw: 20.0 },
+        { roomId: 'r2', roomName: 'Маленькая серверная', roomAreaM2: 8, roomHeightM: 2.5, indoorUnitCapacityKw: 4.0 } // V = 20 м³
+      ],
+      emergencyAirChangeRate: 10
+    });
+
+    expect(dangerousCheck.overallPassed).toBe(false);
+    expect(dangerousCheck.emergencyVentilationRequired).toBe(true);
+    expect(dangerousCheck.criticalRoom.roomId).toBe('r2');
+    expect(dangerousCheck.criticalRoom.concentrationKgM3).toBe(0.75);
+    expect(dangerousCheck.criticalRoom.percentOfLimit).toBeGreaterThan(150);
+    expect(dangerousCheck.criticalRoom.emergencyExhaustFlowRateM3h).toBe(200); // 20 м³ * 10 крат/ч
+    expect(dangerousCheck.safetyRecommendations.length).toBeGreaterThan(2);
+
+    // 3. Проверка для хладагента R32 (жесткий ПДК = 0.061 кг/м³)
+    const r32Check = calculateRefrigerantSafety({
+      refrigerant: 'R32',
+      totalSystemChargeKg: 8.0,
+      rooms: [
+        { roomId: 'r1', roomName: 'Кабинет', roomAreaM2: 25, roomHeightM: 3.0, indoorUnitCapacityKw: 5.0 } // V = 75 м³, C = 8/75 = 0.106 > 0.061
+      ],
+      emergencyAirChangeRate: 8
+    });
+
+    expect(r32Check.overallPassed).toBe(false);
+    expect(r32Check.refrigerant.limitConcentrationKgM3).toBe(0.061);
   });
 });
 
