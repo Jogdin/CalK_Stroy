@@ -1,0 +1,186 @@
+import { describe, it, expect } from 'vitest';
+import {
+  calcClimate,
+  calcWallThermal,
+  calcDuctAerodynamics,
+  calcAirExchange,
+  calcHeatLoss,
+  calcHydraulics,
+  calcUnderfloor,
+  calcSmokeExhaust,
+  calcPressurization,
+  calcHeaters
+} from '../src/core/calculations';
+
+describe('Calculation Engine - СП & СНиП Verification Suite', () => {
+  it('calcClimate: returns correct parameters for Moscow', () => {
+    const res = calcClimate('moscow', 20, 3);
+    expect(res.city.name).toBe('Москва');
+    expect(res.city.tColdB).toBe(-25);
+    expect(res.gsop).toBe(4551); // (20 - (-2.2)) * 205
+    expect(res.rReqWall).toBeGreaterThan(2.5);
+  });
+
+  it('calcWallThermal: calculates R0 and verifies Rreq compliance', () => {
+    const layers = [
+      {
+        id: '1',
+        materialId: 'gas_concrete_d500',
+        name: 'Газобетон D500',
+        thicknessMm: 300,
+        lambda: 0.16,
+        density: 500,
+        mu: 0.20
+      },
+      {
+        id: '2',
+        materialId: 'mineral_wool_rigid',
+        name: 'Минеральная вата',
+        thicknessMm: 100,
+        lambda: 0.045,
+        density: 140,
+        mu: 0.49
+      }
+    ];
+
+    const res = calcWallThermal(layers, 20, -25, 3.15, 55);
+    // R_layers = 0.3 / 0.16 + 0.1 / 0.045 = 1.875 + 2.222 = 4.097
+    // R0 = 0.115 + 4.097 + 0.043 = 4.255
+    expect(res.r0).toBeGreaterThanOrEqual(4.2);
+    expect(res.isPassed).toBe(true);
+    expect(res.deltaT).toBeLessThanOrEqual(res.deltaTNorm);
+    expect(res.isCondensationSurfaceRisk).toBe(false);
+  });
+
+  it('calcDuctAerodynamics: computes velocity, equivalent diameter and pressure loss', () => {
+    const res = calcDuctAerodynamics({
+      airFlowM3h: 1500,
+      targetVelocityMs: 5.0,
+      shape: 'round',
+      roughnessMm: 0.1,
+      airTempC: 20,
+      lengthM: 20
+    });
+
+    expect(res.diameterMm).toBeDefined();
+    expect(res.actualVelocityMs).toBeGreaterThan(3);
+    expect(res.actualVelocityMs).toBeLessThan(7);
+    expect(res.totalPressureLossPa).toBeGreaterThan(0);
+    expect(res.frictionFactor).toBeGreaterThan(0.01);
+  });
+
+  it('calcAirExchange: evaluates all 4 methods and selects dominant flow', () => {
+    const res = calcAirExchange({
+      areaM2: 50,
+      heightM: 3,
+      peopleCount: 10,
+      sanitaryNormPerPersonM3h: 60,
+      airChangeRatePerHour: 2,
+      excessHeatWatts: 2000,
+      tSupplyC: 18,
+      tExhaustC: 24
+    });
+
+    expect(res.byPeopleM3h).toBe(600); // 10 * 60
+    expect(res.byRateM3h).toBe(300); // 150 * 2
+    expect(res.byHeatM3h).toBe(995); // 3.6 * 2000 / (1.206 * 6)
+    expect(res.requiredMaxFlowM3h).toBe(995);
+    expect(res.dominantReason).toContain('По избыткам явного тепла');
+  });
+
+  it('calcHeatLoss: computes transmission and infiltration losses', () => {
+    const res = calcHeatLoss({
+      areaWallM2: 80,
+      r0Wall: 3.5,
+      areaWindowM2: 15,
+      r0Window: 0.65,
+      areaRoofM2: 50,
+      r0Roof: 4.2,
+      areaFloorM2: 50,
+      r0Floor: 3.8,
+      orientation: 'N',
+      tInt: 20,
+      tExt: -25,
+      buildingHeightM: 10,
+      windSpeedMs: 4.4
+    });
+
+    expect(res.qTransmissionTotalWatts).toBeGreaterThan(1500);
+    expect(res.qTotalWatts).toBeGreaterThan(res.qTransmissionTotalWatts);
+    expect(res.specificHeatLossWattsPerM2).toBeGreaterThan(0);
+  });
+
+  it('calcHydraulics: sizes heating pipe and calculates resistance', () => {
+    const res = calcHydraulics({
+      heatLoadWatts: 15000,
+      tempSupplyC: 80,
+      tempReturnC: 60,
+      pipeLengthM: 30,
+      pipeMaterial: 'steel'
+    });
+
+    expect(res.massFlowKgH).toBeGreaterThan(500);
+    expect(res.recommendedDiameterMm).toBeGreaterThan(10);
+    expect(res.actualVelocityMs).toBeGreaterThan(0.2);
+    expect(res.totalPressureDropKPa).toBeGreaterThan(0);
+  });
+
+  it('calcUnderfloor: verifies surface temperature limit against standard', () => {
+    const res = calcUnderfloor({
+      roomAreaM2: 25,
+      heatRequirementWatts: 1500,
+      pipeStepMm: 150,
+      floorCovering: 'tiles',
+      pipeDiameterMm: 16,
+      tempSupplyC: 40,
+      tempReturnC: 35,
+      tAirRoomC: 20,
+      isBorderZone: false
+    });
+
+    expect(res.totalPipeLengthM).toBeGreaterThan(150);
+    expect(res.surfaceTemperatureC).toBeGreaterThan(20);
+    expect(res.loopCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('calcSmokeExhaust & calcPressurization: validates smoke volume and door force <= 150N', () => {
+    const smoke = calcSmokeExhaust({
+      corridorAreaM2: 60,
+      corridorLengthM: 30,
+      doorWidthM: 0.9,
+      doorHeightM: 2.0,
+      peopleEvacTimeMin: 3,
+      smokeTempC: 300,
+      airTempC: 20
+    });
+    expect(smoke.volumeFlowM3h).toBeGreaterThan(10000);
+
+    const press = calcPressurization({
+      staircaseType: 'H2',
+      floorCount: 10,
+      doorWidthM: 0.9,
+      doorHeightM: 2.0,
+      doorsOpenCount: 1,
+      windSpeedMs: 4.4,
+      outsideTempC: -25,
+      insideTempC: 20
+    });
+    expect(press.doorOpeningForceN).toBeLessThanOrEqual(150);
+    expect(press.isDoorForcePassed).toBe(true);
+  });
+
+  it('calcHeaters: computes heater/cooler power and frost risk for recovery', () => {
+    const res = calcHeaters({
+      airFlowM3h: 1000,
+      tInC: -25,
+      tOutC: 20,
+      mode: 'heating',
+      recoveryEfficiencyPercent: 70,
+      tExhaustRoomC: 22
+    });
+
+    expect(res.heatCapacityKW).toBeGreaterThan(10);
+    expect(res.tAfterRecoveryC).toBeGreaterThan(0);
+    expect(res.frostRisk).toBe(true); // -25C inlet with 70% efficiency causes exhaust to drop below 0
+  });
+});
