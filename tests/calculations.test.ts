@@ -8,6 +8,9 @@ import {
   calcDuctAerodynamics,
   calcAirExchange,
   calcHeatLoss,
+  calculateGroundFloorZones,
+  calculateHeatGains,
+  calculateHeatMoistureBalance,
   calcHydraulics,
   calcUnderfloor,
   calcSmokeExhaust,
@@ -259,4 +262,128 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
     expect(res.isPassedReq).toBe(true);
     expect(res.tEdgeSurfaceC).toBeGreaterThan(0);
   });
+
+  it('calculateGroundFloorZones (ЭТАП 2): verifies 4-zone ground heat loss and in-ground wall depths', () => {
+    const uninsulated = calculateGroundFloorZones({
+      lengthM: 12,
+      widthM: 10,
+      wallDepthInGroundM: 0,
+      isInsulated: false,
+      isOnJoists: false,
+      tIntC: 20,
+      tExtC: -25
+    });
+
+    expect(uninsulated.floorAreaM2).toBe(120);
+    expect(uninsulated.zones.length).toBe(4);
+    expect(uninsulated.zones[0].rActual).toBe(2.1);
+    expect(uninsulated.zones[1].rActual).toBe(4.3);
+    expect(uninsulated.zones[2].rActual).toBe(8.6);
+    expect(uninsulated.zones[3].rActual).toBe(14.2);
+    expect(uninsulated.totalHeatLossWatts).toBeGreaterThan(1000);
+
+    // Утепленный пол с XPS 100 мм (R_ут = 0.1 / 0.038 ≈ 2.632)
+    const insulated = calculateGroundFloorZones({
+      lengthM: 12,
+      widthM: 10,
+      wallDepthInGroundM: 0,
+      isInsulated: true,
+      insulationThicknessMm: 100,
+      insulationLambda: 0.038,
+      isOnJoists: false,
+      tIntC: 20,
+      tExtC: -25
+    });
+
+    expect(insulated.zones[0].rActual).toBeGreaterThan(4.5);
+    expect(insulated.totalHeatLossWatts).toBeLessThan(uninsulated.totalHeatLossWatts);
+
+    // Заглубленный подвал (2 м в грунте)
+    const basement = calculateGroundFloorZones({
+      lengthM: 12,
+      widthM: 10,
+      wallDepthInGroundM: 2.0,
+      isInsulated: true,
+      insulationThicknessMm: 100,
+      insulationLambda: 0.038,
+      isOnJoists: false,
+      tIntC: 20,
+      tExtC: -25
+    });
+
+    expect(basement.wallInGroundAreaM2).toBe(88); // 2 * (12+10) * 2 = 88 м²
+    expect(basement.zones[0].wallAreaM2).toBe(88);
+  });
+
+  it('calculateHeatGains (ЭТАП 2): computes solar radiation, sensible/latent people heat and equipment', () => {
+    const gains = calculateHeatGains({
+      solarWindows: [
+        { id: '1', name: 'Южное окно', orientation: 'S', areaM2: 10, glazingType: 'double_standard', shadingType: 'internal_light_blinds' },
+        { id: '2', name: 'Восточное окно', orientation: 'E', areaM2: 5, glazingType: 'double_standard', shadingType: 'none' }
+      ],
+      peopleCount: 5,
+      workCategory: 'light_sitting',
+      peopleCoincidenceFactor: 1.0,
+      tIntC: 23,
+      lightingType: 'led',
+      lightingPowerWatts: 300,
+      floorAreaM2: 60,
+      lightingCoincidenceFactor: 0.8,
+      lightingHeatFraction: 0.9,
+      equipmentList: [
+        { id: '1', name: 'ПК', count: 5, nominalPowerWatts: 200, loadingFactor: 0.7, coincidenceFactor: 0.8 }
+      ]
+    });
+
+    expect(gains.qSolarWatts).toBeGreaterThan(500);
+    expect(gains.qPeopleSensibleWatts).toBeGreaterThan(300);
+    expect(gains.qPeopleLatentWatts).toBeGreaterThan(200);
+    expect(gains.moisturePeopleGH).toBeGreaterThan(200);
+    expect(gains.qLightingWatts).toBeGreaterThan(150);
+    expect(gains.qEquipmentWatts).toBeGreaterThan(400);
+    expect(gains.qTotalKW).toBeGreaterThan(2.0);
+  });
+
+  it('calculateHeatMoistureBalance (ЭТАП 2): evaluates summer cooling/air assimilation & winter humidification', () => {
+    const gains = calculateHeatGains({
+      solarWindows: [{ id: '1', name: 'Окно', orientation: 'S', areaM2: 8, glazingType: 'double_standard', shadingType: 'none' }],
+      peopleCount: 4,
+      workCategory: 'light_sitting',
+      peopleCoincidenceFactor: 1.0,
+      tIntC: 23,
+      lightingType: 'led',
+      lightingPowerWatts: 200,
+      floorAreaM2: 50,
+      lightingCoincidenceFactor: 1.0,
+      lightingHeatFraction: 0.95,
+      equipmentList: []
+    });
+
+    const balance = calculateHeatMoistureBalance({
+      tIntWinterC: 21,
+      tExtWinterC: -25,
+      humidityIntWinterPercent: 45,
+      tIntSummerC: 23,
+      tExtSummerC: 28,
+      humidityExtSummerPercent: 50,
+      humidityIntSummerPercent: 55,
+      ventilationAirFlowM3h: 300,
+      transmissionLossWatts: 3500,
+      groundLossWatts: 1000,
+      infiltrationLossWatts: 800,
+      summerGains: gains,
+      winterPeopleSensibleWatts: 250,
+      winterLightingWatts: 150,
+      winterEquipmentWatts: 200
+    });
+
+    expect(balance.summer.qCoolingRequiredTotalKW).toBeGreaterThan(1.5);
+    expect(balance.summer.epsilonProcessKjKg).toBeGreaterThan(5000);
+    expect(balance.summer.requiredAirFlowForHeatM3h).toBeGreaterThan(200);
+
+    expect(balance.winter.qHeatingRequiredKW).toBeGreaterThan(4.0);
+    expect(balance.winter.requiredHumidificationKgH).toBeGreaterThan(1.0); // Зимнее увлажнение
+    expect(balance.transitional.modeDescription).toBeDefined();
+  });
 });
+

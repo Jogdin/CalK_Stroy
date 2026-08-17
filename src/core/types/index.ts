@@ -337,6 +337,182 @@ export interface HeatLossResult {
   }[];
 }
 
+// 5.1. Теплопотери полов и стен по грунту по 4 зонам (СП 60.13330.2020 Приложение Е)
+export interface GroundFloorZonesInput {
+  lengthM: number;
+  widthM: number;
+  wallDepthInGroundM: number; // 0 если пол на грунте без заглубления стен
+  isInsulated: boolean;
+  insulationThicknessMm?: number;
+  insulationLambda?: number;
+  isOnJoists?: boolean; // пол на лагах (+18% к сопротивлению)
+  tIntC: number;
+  tExtC: number;
+}
+
+export interface GroundZoneDetail {
+  zoneIndex: 1 | 2 | 3 | 4;
+  zoneName: string;
+  zoneRangeM: string;
+  rUninsulated: number;
+  rActual: number;
+  wallAreaM2: number;
+  floorAreaM2: number;
+  totalAreaM2: number;
+  heatLossWatts: number;
+  heatLossPercent: number;
+}
+
+export interface GroundFloorZonesResult {
+  lengthM: number;
+  widthM: number;
+  wallDepthInGroundM: number;
+  totalEnvelopeAreaM2: number;
+  wallInGroundAreaM2: number;
+  floorAreaM2: number;
+  rInsulation: number;
+  zones: GroundZoneDetail[];
+  totalHeatLossWatts: number;
+  totalHeatLossKW: number;
+  specificHeatLossWPerM2: number;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 5.2. Теплопоступления в помещение (СП 60.13330.2020 / справочники ОВиК)
+export type SolarOrientation = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW' | 'HOR';
+export type GlazingSolarType = 'single' | 'double_standard' | 'triple_standard' | 'solar_control';
+export type ShadingSolarType = 'none' | 'internal_light_blinds' | 'internal_dark_blinds' | 'between_glass_blinds' | 'external_louvers';
+export type WorkCategoryType = 'rest' | 'light_sitting' | 'light_standing' | 'medium' | 'heavy';
+export type LightingTechType = 'led' | 'fluorescent' | 'incandescent';
+
+export interface SolarWindowItem {
+  id: string;
+  name: string;
+  orientation: SolarOrientation;
+  areaM2: number;
+  glazingType: GlazingSolarType;
+  shadingType: ShadingSolarType;
+}
+
+export interface EquipmentItem {
+  id: string;
+  name: string;
+  count: number;
+  nominalPowerWatts: number;
+  loadingFactor: number;
+  coincidenceFactor: number;
+}
+
+export interface HeatGainsInput {
+  solarWindows: SolarWindowItem[];
+  peopleCount: number;
+  workCategory: WorkCategoryType;
+  peopleCoincidenceFactor: number;
+  tIntC: number;
+  lightingType: LightingTechType;
+  lightingPowerWatts?: number;
+  lightingSpecificWPerM2?: number;
+  floorAreaM2: number;
+  lightingCoincidenceFactor: number;
+  lightingHeatFraction: number; // 0.85-1.0
+  equipmentList: EquipmentItem[];
+}
+
+export interface HeatGainsResult {
+  qSolarWatts: number;
+  solarDetails: {
+    id: string;
+    name: string;
+    orientation: SolarOrientation;
+    areaM2: number;
+    solarFluxWPerM2: number;
+    qSolarWatts: number;
+  }[];
+  qPeopleSensibleWatts: number;
+  qPeopleLatentWatts: number;
+  qPeopleTotalWatts: number;
+  moisturePeopleGH: number;
+  qLightingWatts: number;
+  qEquipmentWatts: number;
+  qSensibleTotalWatts: number;
+  qLatentTotalWatts: number;
+  qTotalWatts: number;
+  qSensibleTotalKW: number;
+  qTotalKW: number;
+  totalMoistureGH: number;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 5.3. Сводный тепловлажностный баланс (СП 60.13330.2020)
+export interface HeatMoistureBalanceInput {
+  tIntWinterC: number;
+  tExtWinterC: number;
+  humidityIntWinterPercent: number;
+  tIntSummerC: number;
+  tExtSummerC: number;
+  humidityExtSummerPercent: number;
+  humidityIntSummerPercent: number;
+  ventilationAirFlowM3h: number;
+  
+  // Теплопотери здания зимой
+  transmissionLossWatts: number;
+  groundLossWatts: number;
+  infiltrationLossWatts: number;
+  
+  // Теплопоступления
+  summerGains: HeatGainsResult;
+  winterPeopleSensibleWatts: number;
+  winterLightingWatts: number;
+  winterEquipmentWatts: number;
+}
+
+export interface HeatMoistureBalanceResult {
+  summer: {
+    qSensibleGainsWatts: number;
+    qLatentGainsWatts: number;
+    qTotalGainsWatts: number;
+    qVentilationSensibleWatts: number;
+    qVentilationLatentWatts: number;
+    qCoolingRequiredSensibleKW: number;
+    qCoolingRequiredTotalKW: number;
+    moistureExcessGH: number;
+    epsilonProcessKjKg: number;
+    requiredAirFlowForHeatM3h: number;
+    requiredAirFlowForMoistureM3h: number;
+  };
+  winter: {
+    qTotalLossesWatts: number;
+    qInternalGainsCreditedWatts: number;
+    qHeatingRequiredKW: number;
+    moistureDeficitGH: number;
+    requiredHumidificationKgH: number;
+  };
+  transitional: {
+    modeDescription: string;
+    qNetWatts: number;
+    isFreeCoolingViable: boolean;
+  };
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
 // 6. Гидравлика (СП 60.13330.2020)
 export interface PipeHydraulicsInput {
   heatLoadWatts: number;

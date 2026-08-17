@@ -64,8 +64,8 @@ const CALCULATORS_MENU = [
   },
   {
     id: 'heat-loss',
-    name: 'Теплопотери здания',
-    snip: 'СП 60.13330',
+    name: 'Теплопотери и баланс',
+    snip: 'СП 60.13330 (4 зоны)',
     icon: Thermometer,
     color: '#a78bfa', // Purple
     bgIcon: 'rgba(167, 139, 250, 0.15)'
