@@ -635,3 +635,197 @@ export interface PressurizationResult {
     snipRef: string;
   }[];
 }
+
+// 9. Мембранный расширительный бак (экспанзомат) (СП 60.13330.2020 / СП 41-101-95 / EN 12828)
+export type FluidType =
+  | 'water'
+  | 'ethylene_20'
+  | 'ethylene_30'
+  | 'ethylene_40'
+  | 'ethylene_50'
+  | 'propylene_20'
+  | 'propylene_30'
+  | 'propylene_40'
+  | 'propylene_50';
+
+export interface ExpansionTankInput {
+  systemVolumeLiters?: number;
+  heatLoadKW?: number;
+  specificSystemVolumeLitersPerKW?: number;
+  fluidType: FluidType;
+  tMaxC: number;
+  tMinC: number;
+  staticHeightM: number;
+  safetyValvePressureBar: number;
+  extraTopPressureBar?: number;
+  nominalTankVolumeCustom?: number;
+}
+
+export interface ExpansionTankResult {
+  systemVolumeLiters: number;
+  expansionVolumeLiters: number;
+  expansionFactorPercent: number;
+  reserveVolumeLiters: number;
+  staticPressureBar: number;
+  initialPrechargePressureBar: number;
+  maxOperatingPressureBar: number;
+  fillEfficiencyFactor: number;
+  requiredTankVolumeLiters: number;
+  recommendedStandardVolumeLiters: number;
+  recommendedModelName: string;
+  isVolumeSufficient: boolean;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 10. Подбор и пересчет отопительных приборов (СП 60.13330.2020 / ГОСТ 31311-2005)
+export type RadiatorType =
+  | 'bimetal_500'
+  | 'bimetal_350'
+  | 'aluminum_500'
+  | 'aluminum_350'
+  | 'cast_iron_mc140'
+  | 'panel_type_11'
+  | 'panel_type_21'
+  | 'panel_type_22'
+  | 'panel_type_33'
+  | 'floor_convector'
+  | 'steel_smooth_pipes';
+
+export type RadiatorConnectionScheme =
+  | 'top_bottom_same_side' // Сверху-вниз одностороннее (эталон 1.0)
+  | 'diagonal_top_bottom'  // Диагональное (1.02)
+  | 'bottom_bottom_saddle' // Снизу-вниз двухстороннее «седло» (0.90)
+  | 'bottom_top_same_side' // Снизу-вверх одностороннее (0.80)
+  | 'single_pipe_bypass';  // Однотрубная с замыкающим участком (0.85)
+
+export type RadiatorInstallationPlacement =
+  | 'open_wall'            // Открыто у стены (1.0)
+  | 'under_window_sill'    // Под подоконником (0.95)
+  | 'in_niche'             // В нише стены (0.90)
+  | 'with_front_screen'    // С декоративным экраном (0.85)
+  | 'enclosed_grille';     // В закрытом коробе с решеткой (0.75)
+
+export interface RadiatorSelectionInput {
+  requiredHeatWatts: number;
+  radiatorType: RadiatorType;
+  tSupplyC: number;
+  tReturnC: number;
+  tRoomC: number;
+  connectionScheme: RadiatorConnectionScheme;
+  installationPlacement: RadiatorInstallationPlacement;
+  nominalDeltaTC?: number; // 70°C (ГОСТ) или 50°C (EN 442)
+  nominalPowerPerUnitWatts?: number;
+}
+
+export interface RadiatorSelectionResult {
+  lmtdDeltaTC: number;
+  arithmeticDeltaTC: number;
+  tempExponentN: number;
+  schemeCorrectionFactor: number;
+  placementCorrectionFactor: number;
+  totalCorrectionFactor: number;
+  nominalPowerPerUnitWatts: number;
+  actualPowerPerUnitWatts: number;
+  requiredUnitsCount: number;
+  totalActualHeatWatts: number;
+  heatReservePercent: number;
+  waterFlowKgH: number;
+  isHeatSufficient: boolean;
+  unitLabel: 'секций' | 'метров длины' | 'блоков';
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 11. Гидравлическая увязка циркуляционных колец и балансировка (СП 60.13330 / СП 510.1325800)
+export type BalancingValveType =
+  | 'thermostatic_valve_15' // Термостатический клапан Ду 15
+  | 'thermostatic_valve_20' // Термостатический клапан Ду 20
+  | 'manual_msv_bd_15'      // Ручной балансировочный клапан Ду 15
+  | 'manual_msv_bd_20'      // Ручной балансировочный клапан Ду 20
+  | 'manual_msv_bd_25'      // Ручной балансировочный клапан Ду 25
+  | 'dpcv_regulator'        // Автоматический регулятор перепада (АРПД)
+  | 'orifice_plate';        // Дроссельная шайба (диафрагма)
+
+export interface HydraulicBalancingInput {
+  branchFlowKgH: number;
+  availablePressureKPa: number;
+  circuitLossKPa: number; // потери в трубах и отопительном приборе
+  valveType: BalancingValveType;
+}
+
+export interface HydraulicBalancingResult {
+  excessPressureKPa: number;
+  targetValveDropKPa: number;
+  requiredKvM3h: number;
+  valveAuthority: number;
+  isAuthorityOptimal: boolean;
+  presetSetting: string;
+  orificeDiameterMm?: number;
+  isAcceptableBalance: boolean;
+  warningNote?: string;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 12. Компенсаторы тепловых удлинений трубопроводов (СП 60.13330 п. 6.3.8 / СП 124.13330)
+export type PipeExpansionMaterial =
+  | 'steel'           // Сталь (0.012 мм/(м·°C))
+  | 'copper'          // Медь / нержавейка (0.0165 мм/(м·°C))
+  | 'ppr_standard'    // Полипропилен чистый (0.150 мм/(м·°C))
+  | 'ppr_fiberglass'  // PPR со стекловолокном (0.035 мм/(м·°C))
+  | 'ppr_aluminum'    // PPR армированный алюминием (0.030 мм/(м·°C))
+  | 'pex_pert'        // Сшитый полиэтилен PEX/PE-RT (0.180 мм/(м·°C))
+  | 'pex_al_pex';     // Металлопластик (0.026 мм/(м·°C))
+
+export type CompensatorType =
+  | 'l_shaped'  // Г-образный угол поворота
+  | 'z_shaped'  // Z-образная самокомпенсация
+  | 'u_shaped'  // П-образный компенсатор
+  | 'bellows';  // Сильфонный осевой компенсатор (КСО)
+
+export interface PipeExpansionInput {
+  pipeLengthM: number;
+  material: PipeExpansionMaterial;
+  outerDiameterMm: number;
+  wallThicknessMm?: number;
+  tMaxC: number;
+  tInstallC: number;
+  compensatorType: CompensatorType;
+}
+
+export interface PipeExpansionResult {
+  expansionCoeffMmPerMC: number;
+  deltaTC: number;
+  deltaLTotalMm: number;
+  flexibleArmLengthMm: number; // плечо самокомпенсации Lгиб
+  uShapeOutreachMm?: number;   // вылет П-образного компенсатора H
+  uShapeWidthMm?: number;      // ширина спинки W
+  bellowsRecommendedTravelMm?: number;
+  guideSupportSpacingM: number;
+  firstGuideDistanceM: number;
+  secondGuideDistanceM: number;
+  materialName: string;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}

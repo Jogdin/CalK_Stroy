@@ -57,7 +57,7 @@ export const App: React.FC = () => {
       case 'air-exchange': return 'Воздухообмен помещений (4 метода)';
       case 'heaters': return 'Калориферы и рекуперация (СП 60.13330)';
       case 'heat-loss': return 'Теплопотери по зонам, Инсоляция и Баланс (СП 60.13330)';
-      case 'hydraulics': return 'Гидравлика систем отопления (СП 60)';
+      case 'hydraulics': return 'Водяное отопление: Гидравлика, Экспанзомат, Приборы, Kv и Компенсаторы (СП 60 / СП 41-101)';
       case 'underfloor': return 'Водяной теплый пол (СП 60 / EN 1264)';
       case 'smoke': return 'Противодымная вентиляция (СП 7.13130)';
       default: return 'Инженерный калькулятор';

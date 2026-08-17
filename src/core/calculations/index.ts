@@ -13,4 +13,7 @@ export * from './hydraulics';
 export * from './underfloor';
 export * from './smoke';
 export * from './heaters';
-
+export * from './expansionTank';
+export * from './radiators';
+export * from './balancing';
+export * from './pipeExpansion';

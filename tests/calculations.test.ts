@@ -15,7 +15,11 @@ import {
   calcUnderfloor,
   calcSmokeExhaust,
   calcPressurization,
-  calcHeaters
+  calcHeaters,
+  calcExpansionTank,
+  calcRadiatorSelection,
+  calcHydraulicBalancing,
+  calcPipeExpansion
 } from '../src/core/calculations';
 
 describe('Calculation Engine - СП & СНиП Verification Suite', () => {
@@ -384,6 +388,157 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
     expect(balance.winter.qHeatingRequiredKW).toBeGreaterThan(4.0);
     expect(balance.winter.requiredHumidificationKgH).toBeGreaterThan(1.0); // Зимнее увлажнение
     expect(balance.transitional.modeDescription).toBeDefined();
+  });
+
+  // =========================================================================
+  // ЭТАП 3: Водяное отопление, арматура и балансировка (СП 60, СП 41, СП 124)
+  // =========================================================================
+
+  it('calcExpansionTank: verifies membrane tank sizing, precharge pressure and glycol expansion', () => {
+    // 1. Расчет для водяной системы 25 кВт (объем ~300 л)
+    const waterTank = calcExpansionTank({
+      heatLoadKW: 25,
+      specificSystemVolumeLitersPerKW: 12,
+      fluidType: 'water',
+      tMaxC: 85,
+      tMinC: 10,
+      staticHeightM: 6.0,
+      safetyValvePressureBar: 3.0
+    });
+
+    expect(waterTank.systemVolumeLiters).toBe(300);
+    expect(waterTank.expansionFactorPercent).toBeGreaterThan(2.5);
+    expect(waterTank.expansionVolumeLiters).toBeGreaterThan(8);
+    expect(waterTank.reserveVolumeLiters).toBeGreaterThanOrEqual(3.0);
+    expect(waterTank.staticPressureBar).toBeCloseTo(0.59, 1);
+    expect(waterTank.initialPrechargePressureBar).toBeGreaterThanOrEqual(0.8);
+    expect(waterTank.fillEfficiencyFactor).toBeGreaterThan(0.35);
+    expect(waterTank.recommendedStandardVolumeLiters).toBeGreaterThanOrEqual(waterTank.requiredTankVolumeLiters);
+    expect(waterTank.isVolumeSufficient).toBe(true);
+
+    // 2. Расчет для 40% раствора этиленгликоля (повышенное расширение)
+    const glycolTank = calcExpansionTank({
+      heatLoadKW: 25,
+      specificSystemVolumeLitersPerKW: 12,
+      fluidType: 'ethylene_40',
+      tMaxC: 85,
+      tMinC: 10,
+      staticHeightM: 6.0,
+      safetyValvePressureBar: 3.0
+    });
+
+    expect(glycolTank.expansionVolumeLiters).toBeGreaterThan(waterTank.expansionVolumeLiters);
+    expect(glycolTank.requiredTankVolumeLiters).toBeGreaterThan(waterTank.requiredTankVolumeLiters);
+  });
+
+  it('calcRadiatorSelection: converts nominal power to actual deltaT (LMTD) and connection schemes', () => {
+    // 1. Номинал при стандартном графике 80/60/20 (LMTD ~ 49.3°C против ГОСТ 70°C)
+    const bimetal = calcRadiatorSelection({
+      requiredHeatWatts: 1800,
+      radiatorType: 'bimetal_500',
+      tSupplyC: 80,
+      tReturnC: 60,
+      tRoomC: 20,
+      connectionScheme: 'top_bottom_same_side',
+      installationPlacement: 'under_window_sill'
+    });
+
+    expect(bimetal.lmtdDeltaTC).toBeCloseTo(49.3, 0);
+    expect(bimetal.nominalPowerPerUnitWatts).toBe(175);
+    expect(bimetal.actualPowerPerUnitWatts).toBeLessThan(175);
+    expect(bimetal.actualPowerPerUnitWatts).toBeGreaterThan(100);
+    expect(bimetal.requiredUnitsCount).toBeGreaterThanOrEqual(14);
+    expect(bimetal.totalActualHeatWatts).toBeGreaterThanOrEqual(1800);
+    expect(bimetal.waterFlowKgH).toBeGreaterThan(70);
+
+    // 2. Проверка влияния схемы «седло» и декоративного экрана
+    const saddleRad = calcRadiatorSelection({
+      requiredHeatWatts: 1800,
+      radiatorType: 'bimetal_500',
+      tSupplyC: 80,
+      tReturnC: 60,
+      tRoomC: 20,
+      connectionScheme: 'bottom_bottom_saddle', // k_сх = 0.90
+      installationPlacement: 'with_front_screen' // k_уст = 0.85
+    });
+
+    expect(saddleRad.schemeCorrectionFactor).toBe(0.90);
+    expect(saddleRad.placementCorrectionFactor).toBe(0.85);
+    expect(saddleRad.actualPowerPerUnitWatts).toBeLessThan(bimetal.actualPowerPerUnitWatts);
+    expect(saddleRad.requiredUnitsCount).toBeGreaterThan(bimetal.requiredUnitsCount);
+  });
+
+  it('calcHydraulicBalancing: computes Kv, valve authority and identifies optimal dial presetting', () => {
+    const bal = calcHydraulicBalancing({
+      branchFlowKgH: 180,
+      availablePressureKPa: 25,
+      circuitLossKPa: 7,
+      valveType: 'thermostatic_valve_15'
+    });
+
+    expect(bal.excessPressureKPa).toBe(18);
+    expect(bal.targetValveDropKPa).toBe(18);
+    expect(bal.requiredKvM3h).toBeGreaterThan(0.3);
+    expect(bal.requiredKvM3h).toBeLessThan(0.6);
+    expect(bal.valveAuthority).toBeCloseTo(0.72, 1);
+    expect(bal.presetSetting).toBeDefined();
+    expect(bal.isAcceptableBalance).toBe(true);
+
+    // Проверка расчета дроссельной шайбы
+    const orifice = calcHydraulicBalancing({
+      branchFlowKgH: 500,
+      availablePressureKPa: 40,
+      circuitLossKPa: 10,
+      valveType: 'orifice_plate'
+    });
+
+    expect(orifice.orificeDiameterMm).toBeDefined();
+    expect(orifice.orificeDiameterMm).toBeGreaterThan(2);
+    expect(orifice.orificeDiameterMm).toBeLessThan(15);
+  });
+
+  it('calcPipeExpansion: calculates thermal elongation ΔL and sizes L-bend, U-loop and bellows compensators', () => {
+    // 1. Полипропилен со стекловолокном PPR-FB (L = 24 м, dT = 65°C)
+    const pprExpansion = calcPipeExpansion({
+      pipeLengthM: 24,
+      material: 'ppr_fiberglass',
+      outerDiameterMm: 32,
+      tMaxC: 80,
+      tInstallC: 15,
+      compensatorType: 'l_shaped'
+    });
+
+    expect(pprExpansion.expansionCoeffMmPerMC).toBe(0.035);
+    expect(pprExpansion.deltaLTotalMm).toBeGreaterThan(50); // ~60 мм
+    expect(pprExpansion.flexibleArmLengthMm).toBeGreaterThan(1000); // Lгиб > 1 м
+    expect(pprExpansion.guideSupportSpacingM).toBeGreaterThanOrEqual(1.8);
+
+    // 2. П-образный компенсатор для стальной трубы
+    const steelU = calcPipeExpansion({
+      pipeLengthM: 50,
+      material: 'steel',
+      outerDiameterMm: 57,
+      tMaxC: 95,
+      tInstallC: 15,
+      compensatorType: 'u_shaped'
+    });
+
+    expect(steelU.expansionCoeffMmPerMC).toBe(0.012);
+    expect(steelU.uShapeOutreachMm).toBeDefined();
+    expect(steelU.uShapeWidthMm).toBeDefined();
+    expect(steelU.uShapeOutreachMm).toBeGreaterThan(500);
+
+    // 3. Неармированный PPR расширяется значительно сильнее армированного
+    const pprStd = calcPipeExpansion({
+      pipeLengthM: 24,
+      material: 'ppr_standard',
+      outerDiameterMm: 32,
+      tMaxC: 80,
+      tInstallC: 15,
+      compensatorType: 'l_shaped'
+    });
+
+    expect(pprStd.deltaLTotalMm).toBeGreaterThan(pprExpansion.deltaLTotalMm * 3.5);
   });
 });
 
