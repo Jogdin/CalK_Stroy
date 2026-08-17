@@ -829,3 +829,213 @@ export interface PipeExpansionResult {
     snipRef: string;
   }[];
 }
+
+// 13. Термодинамика влажного воздуха и I-d диаграмма Рамзина (СП 60.13330.2020 / ГОСТ 8.524)
+export interface AirStatePoint {
+  tempC: number;
+  humidityPercent: number;
+  moistureContentGKg: number;
+  enthalpyKjKg: number;
+  dewPointC: number;
+  wetBulbTempC: number;
+  densityKgM3: number;
+  partialPressurePa: number;
+  saturationPressurePa: number;
+}
+
+export type RamzinProcessType =
+  | 'heating'
+  | 'cooling'
+  | 'adiabatic_humidification'
+  | 'steam_humidification'
+  | 'mixing';
+
+export interface RamzinProcessInput {
+  processType: RamzinProcessType;
+  point1: {
+    tempC: number;
+    humidityPercent?: number;
+    moistureContentGKg?: number;
+    enthalpyKjKg?: number;
+  };
+  targetTempC?: number;
+  targetHumidityPercent?: number;
+  targetMoistureContentGKg?: number;
+  airFlowM3h: number;
+  barometricPressurePa?: number;
+  mixPoint2?: {
+    tempC: number;
+    humidityPercent?: number;
+    moistureContentGKg?: number;
+  };
+  mixRatio1?: number; // 0.0 - 1.0 (доля потока 1)
+}
+
+export interface RamzinProcessResult {
+  processType: RamzinProcessType;
+  processName: string;
+  initialPoint: AirStatePoint;
+  finalPoint: AirStatePoint;
+  mixPoint2?: AirStatePoint;
+  heatPowerKW: number;
+  coolingPowerKW: number;
+  sensibleCoolingKW?: number;
+  latentCoolingKW?: number;
+  moistureChangeKgH: number;
+  condensateKgH: number;
+  processRayEpsilon: number; // кДж/кг влаги
+  massFlowKgH: number;
+  barometricPressurePa: number;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 14. Акустический расчет вентиляционных систем (СП 51.13330.2011 / СП 60.13330.2020)
+export type FanType =
+  | 'radial_backward'
+  | 'radial_forward'
+  | 'axial'
+  | 'duct_rectangular'
+  | 'duct_round';
+
+export type RoomCategoryAcoustic =
+  | 'residential_night'
+  | 'residential_day'
+  | 'office_exec'
+  | 'office_open'
+  | 'classroom'
+  | 'conference'
+  | 'hospital_ward'
+  | 'retail'
+  | 'industrial_light'
+  | 'industrial_heavy';
+
+export type SilencerType =
+  | 'none'
+  | 'tubular_circular_600'
+  | 'tubular_circular_900'
+  | 'tubular_circular_1200'
+  | 'splitter_100_1000'
+  | 'splitter_200_1000'
+  | 'splitter_200_1500';
+
+export interface AcousticDuctSegment {
+  id: string;
+  name: string;
+  lengthM: number;
+  shape: 'round' | 'rectangular';
+  diameterOrWidthMm: number;
+  heightMm?: number;
+  isInsulated?: boolean;
+}
+
+export interface AcousticsInput {
+  airFlowM3h: number;
+  totalPressurePa: number;
+  fanType: FanType;
+  ductSegments: AcousticDuctSegment[];
+  bendsCount90: number;
+  branchesCount: number;
+  silencerType: SilencerType;
+  roomCategory: RoomCategoryAcoustic;
+  distanceFromDiffuserM: number;
+  diffusersCountInRoom: number;
+  roomVolumeM3: number;
+}
+
+export interface AcousticsResult {
+  octaveFrequencies: number[];
+  fanSoundPowerOctaves: number[];
+  ductAttenuationOctaves: number[];
+  bendsAttenuationOctaves: number[];
+  branchAttenuationOctaves: number[];
+  endReflectionAttenuationOctaves: number[];
+  silencerAttenuationOctaves: number[];
+  roomAttenuationOctaves: number[];
+  netSoundPressureOctaves: number[];
+  sp51LimitOctaves: number[];
+  totalRoomNoiseDba: number;
+  noiseLimitDba: number;
+  isCompliant: boolean;
+  requiredAttenuationDba: number;
+  totalFanPowerDba: number;
+  recommendedSilencerName: string;
+  roomCategoryName: string;
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+
+// 15. Воздухораспределение и расчет дальнобойности приточных струй (СП 60.13330.2020 Приложение К)
+export type DiffuserType =
+  | 'compact_nozzle'
+  | 'grille_deflection_0'
+  | 'grille_deflection_45'
+  | 'slot_linear'
+  | 'ceiling_4way'
+  | 'ceiling_swirl';
+
+export interface AirJetInput {
+  diffuserType: DiffuserType;
+  airFlowM3h: number;
+  supplyTempC: number;
+  roomTempC: number;
+  effectiveAreaM2?: number;
+  diffuserWidthMm?: number;
+  diffuserHeightMm?: number;
+  roomLengthM: number;
+  roomHeightM: number;
+  diffuserMountHeightM: number;
+  isCeilingAttached?: boolean;
+  targetDistanceM?: number;
+  maxVelocityInWorkingZoneMs?: number;
+}
+
+export interface AirJetTrajectoryPoint {
+  xM: number;
+  yM: number;
+  widthM: number;
+  axialVelocityMs: number;
+  tempDiffC: number;
+  tempActualC: number;
+}
+
+export interface AirJetResult {
+  diffuserName: string;
+  initialVelocityMs: number;
+  supplyTempDiffC: number;
+  velocityCoeffM: number;
+  tempCoeffN: number;
+  effectiveAreaM2: number;
+  isCeilingAttached: boolean;
+  attachmentFactor: number;
+  archimedesNumber: number;
+  throwDistanceTo02Ms: number;
+  throwDistanceTo05Ms: number;
+  axialVelocityAtDistanceMs: number;
+  tempDiffAtDistanceC: number;
+  tempActualAtDistanceC: number;
+  jetDropOrRiseAtDistanceM: number;
+  workingZoneEntryVelocityMs: number;
+  workingZoneEntryTempDiffC: number;
+  isVelocityCompliant: boolean;
+  isTempCompliant: boolean;
+  trajectoryPoints: AirJetTrajectoryPoint[];
+  formulas: {
+    title: string;
+    formulaStr: string;
+    substitutionStr: string;
+    resultStr: string;
+    snipRef: string;
+  }[];
+}
+

@@ -19,7 +19,11 @@ import {
   calcExpansionTank,
   calcRadiatorSelection,
   calcHydraulicBalancing,
-  calcPipeExpansion
+  calcPipeExpansion,
+  calcAirStatePoint,
+  calcRamzinProcess,
+  calcAcoustics,
+  calcAirJet
 } from '../src/core/calculations';
 
 describe('Calculation Engine - СП & СНиП Verification Suite', () => {
@@ -540,5 +544,148 @@ describe('Calculation Engine - СП & СНиП Verification Suite', () => {
 
     expect(pprStd.deltaLTotalMm).toBeGreaterThan(pprExpansion.deltaLTotalMm * 3.5);
   });
+
+  // =========================================================================
+  // ЭТАП 4: Вентиляция, термодинамика и акустика (СП 60.13330, СП 51.13330)
+  // =========================================================================
+
+  it('calcAirStatePoint & calcRamzinProcess: computes psychrometric points and thermodynamic processes', () => {
+    // 1. Психрометрическая точка: t=20°C, phi=50%
+    const pt1 = calcAirStatePoint({ tempC: 20, humidityPercent: 50 });
+    expect(pt1.moistureContentGKg).toBeCloseTo(7.26, 1); // ~7.3 г/кг
+    expect(pt1.enthalpyKjKg).toBeGreaterThan(35); // ~38.6 кДж/кг
+    expect(pt1.dewPointC).toBeCloseTo(9.3, 1);
+    expect(pt1.densityKgM3).toBeGreaterThan(1.15);
+
+    // 2. Процесс нагрева в калорифере (d = const)
+    const heatProcess = calcRamzinProcess({
+      processType: 'heating',
+      airFlowM3h: 2000,
+      point1: { tempC: -15, humidityPercent: 85 },
+      targetTempC: 22
+    });
+    expect(heatProcess.finalPoint.moistureContentGKg).toBe(heatProcess.initialPoint.moistureContentGKg);
+    expect(heatProcess.finalPoint.tempC).toBe(22);
+    expect(heatProcess.heatPowerKW).toBeGreaterThan(20);
+    expect(heatProcess.processRayEpsilon).toBe(Infinity);
+
+    // 3. Процесс охлаждения с осушением (t2 < t_росы)
+    const coolProcess = calcRamzinProcess({
+      processType: 'cooling',
+      airFlowM3h: 3000,
+      point1: { tempC: 28, humidityPercent: 60 },
+      targetTempC: 14,
+      targetHumidityPercent: 90
+    });
+    expect(coolProcess.coolingPowerKW).toBeGreaterThan(15);
+    expect(coolProcess.condensateKgH).toBeGreaterThan(5); // Конденсат
+    expect(coolProcess.sensibleCoolingKW).toBeDefined();
+    expect(coolProcess.latentCoolingKW).toBeDefined();
+
+    // 4. Адиабатное увлажнение (I = const)
+    const adiaProcess = calcRamzinProcess({
+      processType: 'adiabatic_humidification',
+      airFlowM3h: 2000,
+      point1: { tempC: 25, humidityPercent: 20 },
+      targetHumidityPercent: 70
+    });
+    expect(adiaProcess.finalPoint.tempC).toBeLessThan(25); // Воздух охлаждается
+    expect(adiaProcess.moistureChangeKgH).toBeGreaterThan(5);
+    expect(Math.abs(adiaProcess.finalPoint.enthalpyKjKg - adiaProcess.initialPoint.enthalpyKjKg)).toBeLessThan(1.0);
+
+    // 5. Смешение двух потоков
+    const mixProcess = calcRamzinProcess({
+      processType: 'mixing',
+      airFlowM3h: 2000,
+      point1: { tempC: -20, humidityPercent: 80 },
+      mixPoint2: { tempC: 20, humidityPercent: 50 },
+      mixRatio1: 0.3 // 30% наружного, 70% рециркуляции
+    });
+    expect(mixProcess.finalPoint.tempC).toBeCloseTo(8.0, 0); // 0.3*(-20) + 0.7*20 = -6 + 14 = 8°C
+  });
+
+  it('calcAcoustics: calculates fan noise octave spectrum, duct attenuation, and verifies SP 51 compliance', () => {
+    // 1. Расчет без глушителя для тихого офиса (кабинет руководителя 35 дБА)
+    const unattenuated = calcAcoustics({
+      airFlowM3h: 3000,
+      totalPressurePa: 500,
+      fanType: 'duct_rectangular',
+      ductSegments: [
+        { id: '1', name: 'Магистраль', lengthM: 10, shape: 'rectangular', diameterOrWidthMm: 400, isInsulated: false }
+      ],
+      bendsCount90: 1,
+      branchesCount: 1,
+      silencerType: 'none',
+      roomCategory: 'office_exec',
+      distanceFromDiffuserM: 2.0,
+      diffusersCountInRoom: 1,
+      roomVolumeM3: 90
+    });
+
+    expect(unattenuated.totalFanPowerDba).toBeGreaterThan(65);
+    expect(unattenuated.totalRoomNoiseDba).toBeGreaterThan(unattenuated.noiseLimitDba);
+    expect(unattenuated.isCompliant).toBe(false);
+    expect(unattenuated.requiredAttenuationDba).toBeGreaterThan(5);
+
+    // 2. Расчет с эффективным пластинчатым глушителем
+    const attenuated = calcAcoustics({
+      airFlowM3h: 3000,
+      totalPressurePa: 500,
+      fanType: 'duct_rectangular',
+      ductSegments: [
+        { id: '1', name: 'Магистраль', lengthM: 10, shape: 'rectangular', diameterOrWidthMm: 400, isInsulated: true }
+      ],
+      bendsCount90: 2,
+      branchesCount: 2,
+      silencerType: 'splitter_200_1000',
+      roomCategory: 'office_exec',
+      distanceFromDiffuserM: 2.0,
+      diffusersCountInRoom: 2,
+      roomVolumeM3: 90
+    });
+
+    expect(attenuated.totalRoomNoiseDba).toBeLessThan(unattenuated.totalRoomNoiseDba);
+    expect(attenuated.totalRoomNoiseDba).toBeLessThanOrEqual(35); // Норма соблюдена
+    expect(attenuated.isCompliant).toBe(true);
+  });
+
+  it('calcAirJet: calculates air jet throw distance, Archimedes number, Coanda effect and working zone velocities', () => {
+    // 1. Потолочный диффузор 4-сторонний с настиланием на потолок
+    const ceilingJet = calcAirJet({
+      diffuserType: 'ceiling_4way',
+      airFlowM3h: 450,
+      supplyTempC: 16, // охлаждение dt = -6°C
+      roomTempC: 22,
+      roomLengthM: 6.0,
+      roomHeightM: 3.0,
+      diffuserMountHeightM: 2.9,
+      isCeilingAttached: true,
+      targetDistanceM: 3.0
+    });
+
+    expect(ceilingJet.initialVelocityMs).toBeGreaterThan(2.5);
+    expect(ceilingJet.archimedesNumber).toBeGreaterThan(0.001);
+    expect(ceilingJet.throwDistanceTo02Ms).toBeGreaterThan(2.0);
+    expect(ceilingJet.throwDistanceTo02Ms).toBeLessThan(8.0);
+    expect(ceilingJet.axialVelocityAtDistanceMs).toBeLessThan(ceilingJet.initialVelocityMs);
+    expect(ceilingJet.trajectoryPoints.length).toBeGreaterThan(15);
+    expect(ceilingJet.isVelocityCompliant).toBe(true);
+
+    // 2. Сравнение ненастилающейся струи (свободная струя затухает быстрее, дальнобойность меньше)
+    const freeJet = calcAirJet({
+      diffuserType: 'ceiling_4way',
+      airFlowM3h: 450,
+      supplyTempC: 16,
+      roomTempC: 22,
+      roomLengthM: 6.0,
+      roomHeightM: 3.0,
+      diffuserMountHeightM: 2.9,
+      isCeilingAttached: false,
+      targetDistanceM: 3.0
+    });
+
+    expect(freeJet.throwDistanceTo02Ms).toBeLessThan(ceilingJet.throwDistanceTo02Ms);
+  });
 });
+
 
