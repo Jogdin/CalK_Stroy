@@ -17,7 +17,7 @@ import { SmokeCalculator } from './components/calculators/smoke/SmokeCalculator'
 
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
-  const [activeCalcId, setActiveCalcId] = useState<string>('cooling-vrf');
+  const [activeCalcId, setActiveCalcId] = useState<string>('smoke');
   const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'design' | 'formula'>('design');
 
