@@ -63,10 +63,11 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
-  --radius-full: 9999px;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-full: 4px;
 }
 
 [data-theme="dark"] {
@@ -232,23 +233,31 @@ body {
   flex-direction: column;
   gap: 6px;
   margin-bottom: 16px;
+  height: 100%;
+  justify-content: flex-start;
 }
 
 .form-label {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
+  min-height: 38px;
+  line-height: 1.35;
+  margin-bottom: 2px;
 }
 
 .form-input {
   width: 100%;
-  padding: 11px 14px;
+  height: 42px;
+  box-sizing: border-box;
+  margin-top: auto;
+  padding: 9px 14px;
   background: var(--bg-input);
   border: 1.5px solid var(--border-input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -269,10 +278,13 @@ body {
 
 .form-select {
   width: 100%;
-  padding: 11px 14px;
+  height: 42px;
+  box-sizing: border-box;
+  margin-top: auto;
+  padding: 9px 14px;
   background: var(--bg-input);
   border: 1.5px solid var(--border-input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 14px;
   font-weight: 500;
@@ -286,7 +298,7 @@ body {
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
 }
 
-/* Radio Group Chips (как в референсе «Проживание: Постоянное / Сезонное») */
+/* Radio Group Chips */
 .radio-chips-group {
   display: flex;
   gap: 8px;
@@ -298,7 +310,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   border: 1.5px solid var(--border-subtle);
   background: var(--bg-input);
   cursor: pointer;
@@ -343,7 +355,7 @@ body {
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -353,21 +365,21 @@ body {
 }
 
 .btn-primary {
-  background: #10b981; /* Сочный зеленый как «Сохранить» в референсе */
+  background: #10b981;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
 }
 
 .btn-primary:hover {
   background: #059669;
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.45);
+  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.35);
 }
 
 .btn-blue {
   background: #3b82f6;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.25);
 }
 
 .btn-blue:hover {
@@ -394,18 +406,18 @@ body {
   background: #eff6ff;
 }
 
-/* Top Segmented Controls (как «Дизайн / Формула» и «Предпросмотр») */
+/* Top Segmented Controls */
 .segmented-control {
   display: inline-flex;
   background: var(--bg-pill);
-  border-radius: var(--radius-full);
-  padding: 4px;
+  border-radius: var(--radius-sm);
+  padding: 3px;
   border: 1px solid var(--border-subtle);
 }
 
 .segmented-btn {
   padding: 6px 16px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-xs);
   font-size: 13px;
   font-weight: 600;
   border: none;
@@ -427,7 +439,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   background: var(--snip-badge-bg);
   border: 1px solid var(--snip-badge-border);
   color: var(--snip-badge-text);
@@ -449,7 +461,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 600;
 }
