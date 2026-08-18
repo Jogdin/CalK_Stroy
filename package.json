@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:portable": "tsc && vite build --config vite.singlefile.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "backend:dev": "cd backend && .venv\\Scripts\\python run.py",
@@ -22,6 +23,7 @@
     "@vitejs/plugin-react": "^4.3.1",
     "typescript": "^5.5.4",
     "vite": "^5.4.2",
+    "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^2.0.5"
   }
 }
